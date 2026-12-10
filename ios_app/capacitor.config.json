@@ -1,0 +1,15 @@
+{
+  "appId": "com.openworld4all.ios",
+  "appName": "Openworld4All",
+  "webDir": "www",
+  "backgroundColor": "#0f1014",
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false
+  },
+  "server": {
+    "allowNavigation": [
+      "*"
+    ]
+  }
+}
