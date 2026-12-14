@@ -385,6 +385,7 @@
     slides.forEach((item, idx) => {
       const slide = document.createElement('div');
       slide.className = 'hero-slide' + (idx === state.heroIndex ? ' active' : '');
+      slide.setAttribute('aria-hidden', idx === state.heroIndex ? 'false' : 'true');
       if (item.backdrop) slide.style.backgroundImage = `url('${item.backdrop}')`;
       const score = item.rating ? Math.round(Number(item.rating) * 10) : 0;
       const saved = isInWatchlist(item.id);
@@ -421,7 +422,11 @@
     state.heroIndex = index % Math.min(state.heroItems.length, 5);
     const slides = qs('hero-slider').querySelectorAll('.hero-slide');
     const dots = qs('hero-indicators').querySelectorAll('.slider-dot');
-    slides.forEach((s, i) => s.classList.toggle('active', i === state.heroIndex));
+    slides.forEach((s, i) => {
+      const active = i === state.heroIndex;
+      s.classList.toggle('active', active);
+      s.setAttribute('aria-hidden', active ? 'false' : 'true');
+    });
     dots.forEach((d, i) => d.classList.toggle('active', i === state.heroIndex));
   }
 
@@ -1441,5 +1446,19 @@
       const btn = qs('scrollTopBtn');
       if (btn) btn.classList.toggle('hidden', window.scrollY <= 400);
     }, { passive: true });
+
+    document.addEventListener('focusin', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+        document.body.classList.add('keyboard-open');
+      }
+    });
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || !['INPUT', 'TEXTAREA'].includes(active.tagName)) {
+          document.body.classList.remove('keyboard-open');
+        }
+      }, 80);
+    });
   });
 })();

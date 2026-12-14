@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,9 +22,8 @@ public class MainActivity extends BridgeActivity {
     private FrameLayout fullscreenContainer;
     private int originalSystemUiVisibility;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    private void applyDarkSystemBars() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         getWindow().setStatusBarColor(Color.parseColor("#050505"));
         getWindow().setNavigationBarColor(Color.parseColor("#050505"));
         WindowInsetsControllerCompat insets = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -31,8 +31,15 @@ public class MainActivity extends BridgeActivity {
             insets.setAppearanceLightStatusBars(false);
             insets.setAppearanceLightNavigationBars(false);
         }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        applyDarkSystemBars();
         WebView wv = getBridge().getWebView();
         if (wv != null) {
+            wv.setBackgroundColor(Color.parseColor("#050505"));
             WebSettings ws = wv.getSettings();
             ws.setMediaPlaybackRequiresUserGesture(false);
             ws.setDomStorageEnabled(true);
@@ -103,9 +110,18 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        applyDarkSystemBars();
         WebView wv = getBridge().getWebView();
         if (wv != null && customView == null) {
             wv.requestFocus();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && customView == null) {
+            applyDarkSystemBars();
         }
     }
 
