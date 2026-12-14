@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.1.0';
-  const APP_VERSION_CODE = 2;
+  const APP_VERSION = '1.1.1';
+  const APP_VERSION_CODE = 3;
   const STORAGE_LIST_KEY = cfg.id + '_watchlist_v1';
   const STORAGE_SERVER_KEY = cfg.id + '_server_v1';
   const STORAGE_LANG_KEY = cfg.id + '_lang_v1';
@@ -20,6 +20,7 @@
     gridFilter: 'all',
     watchlist: [],
     currentItem: null,
+    modalRequestId: 0,
     currentStreamUrl: '',
     currentServer: cfg.servers.some((s) => s.id === localStorage.getItem(STORAGE_SERVER_KEY)) ? localStorage.getItem(STORAGE_SERVER_KEY) : cfg.servers[0].id,
     currentLang: localStorage.getItem(STORAGE_LANG_KEY) || (cfg.languages ? cfg.languages[0].id : 'sub'),
@@ -114,7 +115,17 @@
     if (inWatchlist(item.id)) {
       state.watchlist = state.watchlist.filter((x) => String(x.id) !== String(item.id));
     } else {
-      state.watchlist.unshift(item);
+      state.watchlist.unshift({
+        id: item.id,
+        mediaType: item.mediaType,
+        title: item.title,
+        year: item.year || '',
+        rating: item.rating || '',
+        subtitle: item.subtitle || '',
+        overview: item.overview || '',
+        poster: item.poster || '',
+        backdrop: item.backdrop || '',
+      });
     }
     saveWatchlist();
     if (state.tab === 'mylist') renderMyList();
@@ -301,27 +312,39 @@
   }
 
   let searchDebounce = null;
+  async function runSearch(q) {
+    const resEl = qs('search-results');
+    if (!q) {
+      resEl.innerHTML = '';
+      return;
+    }
+    resEl.innerHTML = '<div style="color:#94a3b8;">Searching...</div>';
+    try {
+      const items = await cfg.search(q);
+      resEl.innerHTML = items.length ? '' : '<div style="color:#94a3b8;">No results found.</div>';
+      items.forEach((it) => resEl.appendChild(createCard(it)));
+    } catch (e) {
+      resEl.innerHTML = '<div style="color:#f87171;">Search failed.</div>';
+    }
+  }
+
   function setupSearch() {
     const input = qs('search-input');
     input.addEventListener('input', () => {
       clearTimeout(searchDebounce);
       const q = input.value.trim();
-      searchDebounce = setTimeout(async () => {
-        const resEl = qs('search-results');
-        if (!q) {
-          resEl.innerHTML = '';
-          return;
-        }
-        resEl.innerHTML = '<div style="color:#94a3b8;">Searching...</div>';
-        try {
-          const items = await cfg.search(q);
-          resEl.innerHTML = items.length ? '' : '<div style="color:#94a3b8;">No results found.</div>';
-          items.forEach((it) => resEl.appendChild(createCard(it)));
-        } catch (e) {
-          resEl.innerHTML = '<div style="color:#f87171;">Search failed.</div>';
-        }
-      }, 350);
+      searchDebounce = setTimeout(() => runSearch(q), 350);
     });
+  }
+
+  function searchActor(name) {
+    const q = String(name || '').trim();
+    if (!q) return;
+    closeModal();
+    navigate('search');
+    const input = qs('search-input');
+    if (input) input.value = q;
+    runSearch(q);
   }
 
   function renderMyList() {
@@ -411,9 +434,12 @@
   }
 
   function updateModalWatchlistBtn() {
-    const btn = qs('modal-watchlist-btn');
     if (!state.currentItem) return;
-    btn.textContent = inWatchlist(state.currentItem.id) ? '✓ In My List' : '+ My List';
+    const text = inWatchlist(state.currentItem.id) ? '✓ In My List' : '+ My List';
+    const topBtn = qs('modal-watchlist-btn');
+    const detailBtn = qs('detail-watchlist-btn');
+    if (topBtn) topBtn.textContent = text;
+    if (detailBtn) detailBtn.textContent = text;
   }
 
   function renderServerList() {
@@ -456,7 +482,7 @@
     });
   }
 
-  async function renderEpisodeControls(item) {
+  async function renderEpisodeControls(item, prefetchedDetails = null) {
     const wrap = qs('episode-controls');
     if (item.mediaType !== 'tv' && !item.episodes) {
       wrap.style.display = 'none';
@@ -465,27 +491,45 @@
     wrap.style.display = 'block';
     const seasonSelect = qs('season-select');
     const epList = qs('episode-list');
-    const details = cfg.fetchSeriesDetails ? await cfg.fetchSeriesDetails(item) : { seasons: [{ season_number: 1, episode_count: item.episodes || 12 }] };
+    const details = prefetchedDetails || (cfg.fetchSeriesDetails ? await cfg.fetchSeriesDetails(item) : { seasons: [{ season_number: 1, episode_count: item.episodes || 12 }] });
+    if (!state.currentItem || String(state.currentItem.id) !== String(item.id)) return;
     const seasons = details.seasons && details.seasons.length ? details.seasons : [{ season_number: 1, episode_count: item.episodes || 12 }];
 
     seasonSelect.innerHTML = seasons.map((s) => `<option value="${s.season_number}">Season ${s.season_number}</option>`).join('');
+    if (!seasons.some((s) => Number(s.season_number) === Number(state.currentSeason))) {
+      state.currentSeason = Number(seasons[0].season_number) || 1;
+    }
     seasonSelect.value = String(state.currentSeason);
 
-    const drawEpisodes = (sNum) => {
+    const drawEpisodes = async (sNum) => {
       const found = seasons.find((s) => Number(s.season_number) === Number(sNum)) || seasons[0];
-      const count = Math.min(found.episode_count || 12, 100);
+      let episodes = [];
+      if (typeof cfg.fetchSeasonEpisodes === 'function') {
+        episodes = await cfg.fetchSeasonEpisodes(item, sNum);
+      }
+      if (!state.currentItem || String(state.currentItem.id) !== String(item.id) || Number(state.currentSeason) !== Number(sNum)) return;
+      if (!episodes.length) {
+        const count = Math.min(found.episode_count || 12, 100);
+        for (let i = 1; i <= count; i++) {
+          episodes.push({ episode_number: i, name: '' });
+        }
+      }
       epList.innerHTML = '';
-      for (let i = 1; i <= count; i++) {
+      episodes.forEach((ep) => {
+        const epNum = Number(ep.episode_number) || 1;
         const b = document.createElement('button');
-        b.className = 'ep-btn focusable' + (state.currentEpisode === i ? ' active' : '');
-        b.textContent = `Ep ${i}`;
+        b.className = 'ep-btn focusable' + (state.currentEpisode === epNum ? ' active' : '');
+        b.textContent = ep.name && ep.name !== `Episode ${epNum}` ? `Ep ${epNum}: ${ep.name}` : `Ep ${epNum}`;
+        if (ep.name) b.title = ep.name;
         b.addEventListener('click', () => {
-          state.currentEpisode = i;
-          drawEpisodes(sNum);
+          state.currentEpisode = epNum;
+          epList.querySelectorAll('.ep-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', Number(episodes[idx].episode_number) === epNum);
+          });
           loadPlayerFrame();
         });
         epList.appendChild(b);
-      }
+      });
     };
 
     seasonSelect.onchange = () => {
@@ -494,7 +538,7 @@
       drawEpisodes(state.currentSeason);
       loadPlayerFrame();
     };
-    drawEpisodes(state.currentSeason);
+    await drawEpisodes(state.currentSeason);
   }
 
   async function loadPlayerFrame() {
@@ -579,20 +623,249 @@
     }
   }
 
+  function formatRuntime(minutes) {
+    const mins = Number(minutes) || 0;
+    if (!mins) return '';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  function playTrailer(clip) {
+    if (!clip || !clip.key) return;
+    const iframe = qs('player-iframe');
+    const video = qs('player-video');
+    const loader = qs('player-loading');
+    if (video) {
+      video.classList.add('hidden');
+      video.pause();
+      video.removeAttribute('src');
+    }
+    iframe.classList.remove('hidden');
+    iframe.referrerPolicy = 'no-referrer-when-downgrade';
+    iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(clip.key)}?autoplay=1&rel=0`;
+    state.currentStreamUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(clip.key)}`;
+    if (loader) {
+      loader.classList.remove('hidden');
+      iframe.onload = () => loader.classList.add('hidden');
+      setTimeout(() => loader.classList.add('hidden'), 2200);
+    }
+    const modal = qs('player-modal');
+    if (modal) modal.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderDetailHeader(info) {
+    const isTv = info.mediaType === 'tv';
+    const runtimeLabel = isTv
+      ? (info.numberOfSeasons ? `${info.numberOfSeasons} Season${info.numberOfSeasons > 1 ? 's' : ''}` : '')
+      : formatRuntime(info.runtime);
+
+    qs('modal-title').textContent = info.title || 'Untitled';
+    qs('modal-meta').textContent = [
+      info.year,
+      info.rating ? `★ ${info.rating}` : '',
+      runtimeLabel,
+      info.subtitle || (isTv ? 'Series' : 'Movie'),
+    ].filter(Boolean).join(' • ');
+
+    const poster = qs('detail-poster');
+    if (poster) {
+      poster.style.objectFit = '';
+      poster.style.padding = '';
+      poster.onerror = () => {
+        poster.onerror = null;
+        poster.src = 'logo.png';
+        poster.style.objectFit = 'contain';
+        poster.style.padding = '12px';
+      };
+      poster.src = info.poster || 'logo.png';
+      poster.alt = info.title || 'Poster';
+    }
+    qs('detail-title').textContent = info.title || 'Untitled';
+    const taglineEl = qs('detail-tagline');
+    if (taglineEl) {
+      if (info.tagline) {
+        taglineEl.textContent = info.tagline;
+        taglineEl.classList.remove('hidden');
+      } else {
+        taglineEl.textContent = '';
+        taglineEl.classList.add('hidden');
+      }
+    }
+
+    const badges = [];
+    if (info.votePercent) badges.push(`<span class="detail-badge score">${info.votePercent}% Score</span>`);
+    if (info.rating) badges.push(`<span class="detail-badge">★ ${escapeHtml(info.rating)}</span>`);
+    if (info.year) badges.push(`<span class="detail-badge">${escapeHtml(info.year)}</span>`);
+    if (runtimeLabel) badges.push(`<span class="detail-badge">${escapeHtml(runtimeLabel)}</span>`);
+    if (info.status) badges.push(`<span class="detail-badge">${escapeHtml(info.status)}</span>`);
+    qs('detail-badges').innerHTML = badges.join('');
+
+    const genres = (info.genres || []).map((g) => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('');
+    qs('detail-genres').innerHTML = genres;
+    qs('modal-overview').textContent = info.overview || 'No overview available.';
+  }
+
+  function renderTrailersSection(videos) {
+    const sec = qs('detail-trailers-section');
+    if (!sec) return;
+    if (!videos || !videos.length) {
+      sec.innerHTML = '';
+      sec.classList.add('hidden');
+      return;
+    }
+    sec.classList.remove('hidden');
+    sec.innerHTML = `<h3 class="detail-section-title">🎬 Official Trailers &amp; Bonus Clips</h3><div class="detail-scroller"></div>`;
+    const scroller = sec.querySelector('.detail-scroller');
+    videos.forEach((clip) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'trailer-card focusable';
+      btn.innerHTML = `
+        <div class="trailer-thumb-wrap">
+          <img class="trailer-thumb" src="https://img.youtube.com/vi/${escapeHtml(clip.key)}/hqdefault.jpg" alt="${escapeHtml(clip.name)}" loading="lazy" onerror="this.onerror=null;this.src='logo.png';" />
+          <span class="trailer-play-icon" aria-hidden="true">▶</span>
+        </div>
+        <div class="trailer-meta">
+          <div class="trailer-name">${escapeHtml(clip.name)}</div>
+          <div class="trailer-type">${escapeHtml(clip.type || 'Trailer')}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => playTrailer(clip));
+      scroller.appendChild(btn);
+    });
+  }
+
+  function renderCastSection(cast) {
+    const sec = qs('detail-cast-section');
+    if (!sec) return;
+    if (!cast || !cast.length) {
+      sec.innerHTML = '';
+      sec.classList.add('hidden');
+      return;
+    }
+    sec.classList.remove('hidden');
+    sec.innerHTML = `<h3 class="detail-section-title">✨ Top Cast &amp; Crew</h3><div class="detail-scroller"></div>`;
+    const scroller = sec.querySelector('.detail-scroller');
+    cast.forEach((actor) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cast-card focusable';
+      btn.innerHTML = `
+        <img class="cast-avatar" src="${actor.profile || 'logo.png'}" alt="${escapeHtml(actor.name)}" loading="lazy" onerror="this.onerror=null;this.src='logo.png';" />
+        <span class="cast-name">${escapeHtml(actor.name)}</span>
+        <span class="cast-role">${escapeHtml(actor.character || '')}</span>
+      `;
+      btn.addEventListener('click', () => searchActor(actor.name));
+      scroller.appendChild(btn);
+    });
+  }
+
+  function renderCardSection(sectionId, heading, items, currentId = null) {
+    const sec = qs(sectionId);
+    if (!sec) return;
+    if (!items || !items.length) {
+      sec.innerHTML = '';
+      sec.classList.add('hidden');
+      return;
+    }
+    sec.classList.remove('hidden');
+    sec.innerHTML = `<h3 class="detail-section-title">${heading}</h3><div class="detail-scroller"></div>`;
+    const scroller = sec.querySelector('.detail-scroller');
+    items.forEach((it) => {
+      const card = createCard(it);
+      if (currentId !== null && String(it.id) === String(currentId)) {
+        const badge = document.createElement('div');
+        badge.className = 'card-now-playing';
+        badge.textContent = 'Now Playing';
+        card.appendChild(badge);
+      }
+      scroller.appendChild(card);
+    });
+  }
+
+  function resetDetailSections() {
+    ['detail-trailers-section', 'detail-cast-section', 'detail-collection-section', 'detail-recommended-section', 'detail-similar-section']
+      .forEach((id) => {
+        const el = qs(id);
+        if (el) {
+          el.innerHTML = '';
+          el.classList.add('hidden');
+        }
+      });
+    const rel = qs('detail-related-section');
+    if (rel) {
+      rel.classList.remove('hidden');
+      rel.innerHTML = '<div class="detail-loading">Loading related titles, cast &amp; trailers...</div>';
+    }
+  }
+
   async function openModal(item) {
-    state.currentItem = item;
+    const reqId = ++state.modalRequestId;
+    state.currentItem = { ...item };
     state.currentSeason = 1;
     state.currentEpisode = 1;
-    qs('modal-title').textContent = item.title;
-    qs('modal-meta').textContent = [item.year, item.rating ? `★ ${item.rating}` : '', item.subtitle].filter(Boolean).join(' • ');
-    qs('modal-overview').textContent = item.overview || '';
+
+    renderDetailHeader(item);
+    resetDetailSections();
     updateModalWatchlistBtn();
     renderServerList();
     renderLangList();
-    qs('player-modal').classList.remove('hidden');
+
+    const modal = qs('player-modal');
+    modal.classList.remove('hidden');
+    modal.scrollTop = 0;
     qs('modal-fullscreen-btn').focus();
     loadPlayerFrame();
-    await renderEpisodeControls(item);
+
+    let details = null;
+    if (typeof cfg.fetchMediaDetails === 'function') {
+      try {
+        details = await cfg.fetchMediaDetails(item);
+      } catch (e) {
+        details = null;
+      }
+    }
+    if (reqId !== state.modalRequestId) return;
+
+    if (details) {
+      state.currentItem = {
+        ...state.currentItem,
+        ...details,
+      };
+      renderDetailHeader(state.currentItem);
+      updateModalWatchlistBtn();
+      renderTrailersSection(details.videos);
+      renderCastSection(details.cast);
+      if (details.collection && details.collection.parts && details.collection.parts.length > 1) {
+        renderCardSection('detail-collection-section', `📚 ${escapeHtml(details.collection.name)}`, details.collection.parts, details.id);
+      }
+    }
+
+    await renderEpisodeControls(state.currentItem, details);
+    if (reqId !== state.modalRequestId) return;
+
+    if (details && typeof cfg.fetchRelatedSections === 'function') {
+      try {
+        const rel = await cfg.fetchRelatedSections(details);
+        if (reqId !== state.modalRequestId) return;
+        renderCardSection('detail-related-section', '🔗 Related Titles &amp; Universe', rel.relatedUniverse);
+        renderCardSection('detail-recommended-section', '🎯 Recommended For You', rel.recommended);
+        renderCardSection('detail-similar-section', '✨ More Like This', rel.similar);
+      } catch (e) {
+        const relEl = qs('detail-related-section');
+        if (relEl) {
+          relEl.innerHTML = '';
+          relEl.classList.add('hidden');
+        }
+      }
+    } else {
+      const relEl = qs('detail-related-section');
+      if (relEl) {
+        relEl.innerHTML = '';
+        relEl.classList.add('hidden');
+      }
+    }
   }
 
   function closeModal() {

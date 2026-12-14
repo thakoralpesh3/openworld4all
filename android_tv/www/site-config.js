@@ -1,5 +1,6 @@
 (function () {
   const BASE = 'https://api.themoviedb.org/3';
+  const IMG_S = 'https://image.tmdb.org/t/p/w185';
   const IMG_M = 'https://image.tmdb.org/t/p/w342';
   const IMG_L = 'https://image.tmdb.org/t/p/w1280';
   const MASTER_KEYS = [
@@ -138,6 +139,159 @@
       } catch (e) {
         return { seasons: [{ season_number: 1, episode_count: 10 }] };
       }
+    },
+    async fetchMediaDetails(item) {
+      const type = item.mediaType === 'tv' ? 'tv' : 'movie';
+      const data = await tmdbFetch(`${type}/${item.id}`, {
+        append_to_response: 'credits,videos,recommendations,similar,external_ids',
+      });
+      let collection = null;
+      if (type === 'movie' && data.belongs_to_collection && data.belongs_to_collection.id) {
+        try {
+          collection = await tmdbFetch(`collection/${data.belongs_to_collection.id}`);
+        } catch (e) {
+          collection = null;
+        }
+      }
+      const date = data.release_date || data.first_air_date || '';
+      const rawSeasons = (data.seasons || []).filter((s) => s.season_number > 0);
+      const seasons = type === 'tv'
+        ? (rawSeasons.length ? rawSeasons : [{ season_number: 1, episode_count: item.episodes || 10 }])
+        : [];
+      return {
+        id: data.id || item.id,
+        mediaType: type,
+        title: data.title || data.name || item.title || 'Untitled',
+        tagline: data.tagline || '',
+        overview: data.overview || item.overview || '',
+        year: date ? date.slice(0, 4) : (item.year || ''),
+        rating: data.vote_average ? Number(data.vote_average).toFixed(1) : (item.rating || ''),
+        votePercent: data.vote_average ? Math.round(Number(data.vote_average) * 10) : 0,
+        subtitle: type === 'tv' ? 'Series' : 'Movie',
+        runtime: data.runtime || (Array.isArray(data.episode_run_time) && data.episode_run_time.length ? data.episode_run_time[0] : 0),
+        numberOfSeasons: data.number_of_seasons || seasons.length || 0,
+        numberOfEpisodes: data.number_of_episodes || 0,
+        status: data.status || '',
+        originalLanguage: data.original_language || '',
+        genres: (data.genres || []).map((g) => ({ id: g.id, name: g.name })),
+        poster: data.poster_path ? IMG_M + data.poster_path : (item.poster || ''),
+        backdrop: data.backdrop_path ? IMG_L + data.backdrop_path : (item.backdrop || ''),
+        imdbId: (data.external_ids && data.external_ids.imdb_id) || '',
+        seasons,
+        videos: ((data.videos && data.videos.results) || [])
+          .filter((v) => v && v.site === 'YouTube' && v.key)
+          .slice(0, 6)
+          .map((v) => ({ key: v.key, name: v.name || 'Trailer', type: v.type || 'Trailer' })),
+        cast: ((data.credits && data.credits.cast) || [])
+          .slice(0, 10)
+          .map((c) => ({
+            id: c.id,
+            name: c.name || '',
+            character: c.character || '',
+            profile: c.profile_path ? IMG_S + c.profile_path : '',
+          })),
+        collection: (collection && Array.isArray(collection.parts) && collection.parts.length > 1) ? {
+          id: collection.id,
+          name: collection.name || 'Collection',
+          parts: collection.parts.map((p) => mapItem(p, 'movie')),
+        } : null,
+        recommendations: ((data.recommendations && data.recommendations.results) || [])
+          .filter((r) => r && r.id !== item.id && r.poster_path)
+          .map((r) => mapItem(r, r.media_type || type)),
+        similar: ((data.similar && data.similar.results) || [])
+          .filter((s) => s && s.id !== item.id && s.poster_path)
+          .map((s) => mapItem(s, s.media_type || type)),
+      };
+    },
+    async fetchSeasonEpisodes(item, seasonNumber) {
+      try {
+        const data = await tmdbFetch(`tv/${item.id}/season/${seasonNumber}`);
+        return (data.episodes || []).map((ep) => ({
+          episode_number: ep.episode_number,
+          name: ep.name || `Episode ${ep.episode_number}`,
+          overview: ep.overview || '',
+          runtime: ep.runtime || 0,
+        }));
+      } catch (e) {
+        return [];
+      }
+    },
+    async fetchRelatedSections(details) {
+      const type = details.mediaType === 'tv' ? 'tv' : 'movie';
+      const cleanTitle = String(details.title || '')
+        .replace(/\s*[\(\[\{].*?[\)\]\}]/g, '')
+        .replace(/[:\-–—|].*$/, '')
+        .trim();
+
+      const loadUniverse = async () => {
+        if (cleanTitle.length < 3) return [];
+        try {
+          const res = await tmdbFetch('search/multi', { query: cleanTitle, page: 1 });
+          const seen = new Set([String(details.id)]);
+          const hits = [];
+          for (const x of (res.results || [])) {
+            if (!x || seen.has(String(x.id))) continue;
+            if ((x.media_type === 'movie' || x.media_type === 'tv') && x.poster_path) {
+              seen.add(String(x.id));
+              hits.push(mapItem(x, x.media_type));
+            }
+          }
+          return hits.slice(0, 18);
+        } catch (e) {
+          return [];
+        }
+      };
+
+      const mergeUnique = (base, extra) => {
+        const seen = new Set(base.map((x) => String(x.id)));
+        seen.add(String(details.id));
+        const out = [...base];
+        for (const x of extra) {
+          if (!seen.has(String(x.id))) {
+            seen.add(String(x.id));
+            out.push(x);
+          }
+        }
+        return out.slice(0, 18);
+      };
+
+      const loadRecommended = async () => {
+        const base = details.recommendations || [];
+        if (base.length >= 6) return base.slice(0, 18);
+        try {
+          const params = { sort_by: 'popularity.desc' };
+          if (details.originalLanguage) params.with_original_language = details.originalLanguage;
+          const topGenres = (details.genres || []).map((g) => g.id).slice(0, 2).join(',');
+          if (topGenres) params.with_genres = topGenres;
+          const res = await tmdbFetch(`discover/${type}`, params);
+          const extra = (res.results || []).filter((x) => x && x.poster_path && x.id !== details.id).map((x) => mapItem(x, type));
+          return mergeUnique(base, extra);
+        } catch (e) {
+          return base.slice(0, 18);
+        }
+      };
+
+      const loadSimilar = async () => {
+        const base = details.similar || [];
+        if (base.length >= 6) return base.slice(0, 18);
+        try {
+          const params = { sort_by: 'vote_count.desc' };
+          const allGenres = (details.genres || []).map((g) => g.id).join(',');
+          if (allGenres) params.with_genres = allGenres;
+          const res = await tmdbFetch(`discover/${type}`, params);
+          const extra = (res.results || []).filter((x) => x && x.poster_path && x.id !== details.id).map((x) => mapItem(x, type));
+          return mergeUnique(base, extra);
+        } catch (e) {
+          return base.slice(0, 18);
+        }
+      };
+
+      const [relatedUniverse, recommended, similar] = await Promise.all([
+        loadUniverse(),
+        loadRecommended(),
+        loadSimilar(),
+      ]);
+      return { relatedUniverse, recommended, similar };
     },
     getStreamUrl(item, server, s, e) {
       const id = item.id;

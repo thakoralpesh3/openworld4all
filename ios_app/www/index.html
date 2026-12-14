@@ -162,8 +162,27 @@
       <div id="episode-list" class="episode-list"></div>
     </div>
 
-    <div class="modal-overview-wrap">
-      <p id="modal-overview" class="modal-overview"></p>
+    <div id="modal-details-body" class="modal-details-body">
+      <div class="detail-hero-card">
+        <img id="detail-poster" class="detail-poster" src="logo.png" alt="Poster" />
+        <div class="detail-info">
+          <h2 id="detail-title" class="detail-title"></h2>
+          <p id="detail-tagline" class="detail-tagline hidden"></p>
+          <div id="detail-badges" class="detail-badges"></div>
+          <div id="detail-genres" class="detail-genres"></div>
+          <p id="modal-overview" class="modal-overview"></p>
+          <div class="detail-actions">
+            <button id="detail-watchlist-btn" class="btn-secondary focusable" type="button" onclick="App.toggleModalWatchlist()">+ My List</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="detail-trailers-section" class="detail-section hidden"></div>
+      <div id="detail-cast-section" class="detail-section hidden"></div>
+      <div id="detail-collection-section" class="detail-section hidden"></div>
+      <div id="detail-related-section" class="detail-section hidden"></div>
+      <div id="detail-recommended-section" class="detail-section hidden"></div>
+      <div id="detail-similar-section" class="detail-section hidden"></div>
     </div>
   </div>
 
