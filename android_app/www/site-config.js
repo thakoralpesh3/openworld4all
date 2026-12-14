@@ -89,23 +89,17 @@
       { id: 'tv', label: 'Web Series' },
     ],
     servers: [
-      { id: 'vidbolt', label: 'VidBolt (Hindi)' },
-      { id: 'filmu', label: 'Filmu' },
-      { id: 'ollyembed', label: 'OllyEmbed' },
+      { id: 'ollyembed', label: 'OllyEmbed (HD)' },
+      { id: 'vidlink', label: 'VidLink' },
+      { id: '2embed', label: '2Embed' },
       { id: 'embedwave', label: 'Embedwave' },
       { id: 'vidrift', label: 'VidRift' },
-      { id: 'vidzee', label: 'VidZee' },
-      { id: 'vidlove', label: 'VidLove' },
-      { id: 'videm', label: 'VidEm' },
-      { id: 'cinesrc', label: 'CineSrc' },
-      { id: 'primesrc', label: 'PrimeSrc' },
-      { id: 'hd1', label: '2Embed' },
-      { id: 'hd2', label: 'EmbedMaster' },
       { id: 'vidfast', label: 'VidFast' },
       { id: 'vidnest', label: 'VidNest' },
-      { id: 'vidapi', label: 'VAPlayer' },
-      { id: 'videasy', label: 'Videasy' },
-      { id: 'vidphantom', label: 'VidPhantom' },
+      { id: 'cinesrc', label: 'CineSrc' },
+      { id: 'primesrc', label: 'PrimeSrc' },
+      { id: 'embedmaster', label: 'EmbedMaster' },
+      { id: 'vaplayer', label: 'VAPlayer' },
     ],
     async fetchHomeRails(category) {
       const selected = RAILS.filter((r) => category === 'all' ? r.cat.includes('all') : r.cat.includes(category));
@@ -150,23 +144,17 @@
       const type = item.mediaType === 'tv' ? 'tv' : 'movie';
       switch (server) {
         case 'ollyembed': return type === 'movie' ? `https://ollyembed.pages.dev/movie/${id}` : `https://ollyembed.pages.dev/tv/${id}/${s}/${e}`;
-        case 'vidbolt': return type === 'movie' ? `https://vidbolt.xyz/movie/${id}?theme=e50914&autoPlay=true&audio=hindi` : `https://vidbolt.xyz/tv/${id}/${s}/${e}?theme=e50914&autoPlay=true&audio=hindi`;
-        case 'filmu': return type === 'movie' ? `https://embed.filmu.in/movie/${id}` : `https://embed.filmu.in/tv/${id}/${s}/${e}`;
+        case 'vidlink': return type === 'movie' ? `https://vidlink.pro/movie/${id}` : `https://vidlink.pro/tv/${id}/${s}/${e}`;
+        case '2embed': return type === 'movie' ? `https://www.2embed.cc/embed/${id}` : `https://www.2embed.cc/embedtv/${id}&s=${s}&e=${e}`;
         case 'embedwave': return type === 'movie' ? `https://embedwave.cc/embed/movie/${id}` : `https://embedwave.cc/embed/tv/${id}/${s}/${e}`;
         case 'vidrift': return type === 'movie' ? `https://embed.vidrift.net/embed/movie/${id}` : `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`;
-        case 'vidzee': return type === 'movie' ? `https://player.vidzee.wtf/embed/movie/${id}` : `https://player.vidzee.wtf/embed/tv/${id}/${s}/${e}`;
-        case 'vidlove': return type === 'movie' ? `https://player.vidlove.cc/embed/movie/${id}?autoplay=true&nextbutton=true&download=true&primarycolor=ff4d6d&secondarycolor=c49de8` : `https://player.vidlove.cc/embed/tv/${id}/${s}/${e}?autoplay=true&nextbutton=true&download=true&primarycolor=ff4d6d&secondarycolor=c49de8`;
-        case 'videm': return type === 'movie' ? `https://videm.xyz/embed/movie/${id}` : `https://videm.xyz/embed/tv/${id}/${s}/${e}`;
         case 'cinesrc': return type === 'movie' ? `https://cinesrc.st/embed/movie/${id}` : `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}`;
         case 'primesrc': return type === 'movie' ? `https://primesrc.me/embed/movie?tmdb=${id}` : `https://primesrc.me/embed/tv?tmdb=${id}&season=${s}&episode=${e}`;
-        case 'hd1': return type === 'movie' ? `https://www.2embed.skin/embed/${id}` : `https://www.2embed.skin/embedtv/${id}&s=${s}&e=${e}`;
-        case 'hd2': return type === 'movie' ? `https://embedmaster.link/movie/${id}` : `https://embedmaster.link/tv/${id}/${s}/${e}`;
+        case 'embedmaster': return type === 'movie' ? `https://embedmaster.link/movie/${id}` : `https://embedmaster.link/tv/${id}/${s}/${e}`;
         case 'vidfast': return type === 'movie' ? `https://vidfast.pro/movie/${id}?autoPlay=true` : `https://vidfast.pro/tv/${id}/${s}/${e}?autoPlay=true`;
         case 'vidnest': return type === 'movie' ? `https://vidnest.fun/movie/${id}` : `https://vidnest.fun/tv/${id}/${s}/${e}`;
-        case 'vidapi': return type === 'movie' ? `https://vaplayer.ru/embed/movie/${id}` : `https://vaplayer.ru/embed/tv/${id}/${s}/${e}`;
-        case 'videasy': return type === 'movie' ? `https://player.videasy.net/movie/${id}` : `https://player.videasy.net/tv/${id}/${s}/${e}`;
-        case 'vidphantom': return type === 'movie' ? `https://vidphantom.com/movie/${id}` : `https://vidphantom.com/tv/${id}/${s}/${e}`;
-        default: return `https://vidbolt.xyz/movie/${id}`;
+        case 'vaplayer': return type === 'movie' ? `https://vaplayer.ru/embed/movie/${id}` : `https://vaplayer.ru/embed/tv/${id}/${s}/${e}`;
+        default: return type === 'movie' ? `https://ollyembed.pages.dev/movie/${id}` : `https://ollyembed.pages.dev/tv/${id}/${s}/${e}`;
       }
     },
     renderExtraSettings() {
