@@ -120,30 +120,30 @@ jobs:
             adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
             sleep 12
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01 | tee test-reports/phone/screen_01.txt
-            # Open Hero Details Page ("Watch Now") and verify metadata, trailers, cast, collection & related sections
-            adb shell input tap 235 1268
+            # Open Hero Details Page ("Watch Now") and verify player, 17 server clusters, metadata, trailers, cast, collection & related sections
+            adb shell input tap 210 1577
             sleep 5
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt
-            adb shell input swipe 540 1900 540 600 400
+            adb shell input swipe 540 1900 540 500 400
             sleep 2
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 03 | tee test-reports/phone/screen_03.txt
-            adb shell input swipe 540 1900 540 600 400
+            adb shell input swipe 540 1900 540 500 400
             sleep 2
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04 | tee test-reports/phone/screen_04.txt
-            adb shell input swipe 540 1900 540 600 400
+            adb shell input keyevent KEYCODE_BACK
             sleep 2
+            # Open TV Shows tab -> Watch Now on trending TV show -> verify seasons, real episode names & TV details
+            adb shell input tap 583 396
+            sleep 4
+            adb shell input tap 210 1577
+            sleep 5
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05 | tee test-reports/phone/screen_05.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 2
-            # Open TV Shows tab and verify a TV show's seasons, episode names & related details
-            adb shell input tap 450 2268
-            sleep 4
-            adb shell input tap 200 520
-            sleep 5
-            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt
-            adb shell input swipe 540 1900 540 600 400
+            # Open Settings modal -> verify 4 themes, default server, TMDB key & auto-update check
+            adb shell input tap 980 84
             sleep 2
-            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 07 | tee test-reports/phone/screen_07.txt
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 2
             python3 mobile-agent-testers/scripts/android/crawl.py "$PWD/test-reports/phone/crawl" --app-id "com.openworld4all.app" --persona anna --taps 24 --minutes 4 || true

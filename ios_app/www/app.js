@@ -2,42 +2,115 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.1.1';
-  const APP_VERSION_CODE = 3;
-  const STORAGE_LIST_KEY = cfg.id + '_watchlist_v1';
-  const STORAGE_SERVER_KEY = cfg.id + '_server_v1';
-  const STORAGE_LANG_KEY = cfg.id + '_lang_v1';
+  const APP_VERSION = '1.2.0';
+  const APP_VERSION_CODE = 4;
 
   const state = {
-    tab: 'home',
-    activeCategory: 'all',
+    activeTab: 'home',
+    activeChip: 'all',
     heroItems: [],
     heroIndex: 0,
     heroTimer: null,
-    rails: [],
-    gridTab: 'movies',
+    railStates: {},
+    gridMode: null, // 'section' | 'search'
+    gridPath: '',
+    gridParams: {},
     gridPage: 1,
-    gridFilter: 'all',
-    watchlist: [],
-    currentItem: null,
-    modalRequestId: 0,
-    currentStreamUrl: '',
-    currentServer: cfg.servers.some((s) => s.id === localStorage.getItem(STORAGE_SERVER_KEY)) ? localStorage.getItem(STORAGE_SERVER_KEY) : cfg.servers[0].id,
-    currentLang: localStorage.getItem(STORAGE_LANG_KEY) || (cfg.languages ? cfg.languages[0].id : 'sub'),
-    currentSeason: 1,
-    currentEpisode: 1,
+    gridTotalPages: 1,
+    gridLoading: false,
+    isTheater: false,
     isFullscreen: false,
-    updateStatus: `Running v${APP_VERSION} • Not checked yet`,
+    detailsReqId: 0,
+    currentServer: localStorage.getItem('ow4a_default_server') || 'ollyembed',
+    currentStreamUrl: '',
+    currentPlaying: null,
+    seasonEpisodes: [],
+    theme: localStorage.getItem('ow4a_theme') || 'quartz',
+    updateStatus: `Running v${APP_VERSION} • Checking...`,
     updateDownloadUrl: '',
   };
 
-  function detectPlatformKey() {
-    const ua = navigator.userAgent || '';
-    if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
-    if (/TV|BRAVIA|AFT|ADT|MIBOX|SHIELD|Android.*AppleWebKit.*(?!Mobile)/i.test(ua) || document.title.includes('TV')) return 'android-tv';
-    return 'smartphone';
+  if (!cfg.servers.some((s) => s.id === state.currentServer)) {
+    state.currentServer = 'ollyembed';
   }
 
+  const qs = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  function safeParse(str, fallback) {
+    try {
+      const val = JSON.parse(str);
+      return val !== null && val !== undefined ? val : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function formatRuntime(minutes) {
+    const mins = Number(minutes) || 0;
+    if (!mins) return '';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  // Top progress bar hook used by site-config.js
+  let progressTimer = null;
+  window.__ow4aProgress = (pct) => {
+    const bar = qs('top-progress-bar');
+    if (!bar) return;
+    clearTimeout(progressTimer);
+    if (pct >= 100) {
+      bar.style.width = '100%';
+      progressTimer = setTimeout(() => {
+        bar.style.opacity = '0';
+        setTimeout(() => { bar.style.width = '0%'; }, 250);
+      }, 160);
+    } else {
+      bar.style.opacity = '1';
+      bar.style.width = `${pct}%`;
+    }
+  };
+
+  function dismissPreloader() {
+    const el = qs('app-preloader');
+    if (!el || el.classList.contains('done')) return;
+    el.classList.add('done');
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 450);
+  }
+
+  function showToast(message) {
+    const container = qs('toast-container');
+    if (!container) return;
+    const item = document.createElement('div');
+    item.className = 'toast-item';
+    item.innerHTML = `<span><span class="toast-dot"></span>${escapeHtml(message)}</span>`;
+    container.appendChild(item);
+    setTimeout(() => {
+      if (item.parentNode) item.remove();
+    }, 3200);
+  }
+
+  // Theme management
+  function changeTheme(themeName) {
+    const allowed = ['quartz', 'amber', 'cyberpunk', 'stealth'];
+    const next = allowed.includes(themeName) ? themeName : 'quartz';
+    state.theme = next;
+    document.body.className = `theme-${next}`;
+    localStorage.setItem('ow4a_theme', next);
+    document.querySelectorAll('.theme-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.theme === next);
+    });
+  }
+
+  // Auto-update checker
   function compareVersions(a, b) {
     const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
     const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -49,20 +122,18 @@
 
   async function checkForUpdates(manual = false) {
     const statusEl = qs('setting-update-status');
+    const dlBtn = qs('setting-update-download');
     if (manual && statusEl) statusEl.textContent = 'Checking for updates...';
-    if (!cfg.githubRepo) return;
     try {
       let latestVer = '';
       let downloadUrl = '';
-      const plat = detectPlatformKey();
-      const rawUrl = `https://raw.githubusercontent.com/${cfg.githubRepo}/main/version.json?t=${Date.now()}`;
       try {
-        const res = await fetch(rawUrl, { cache: 'no-store' });
+        const res = await fetch(`https://raw.githubusercontent.com/${cfg.githubRepo}/main/version.json?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           latestVer = data.version || '';
           const dl = data.downloads || {};
-          downloadUrl = dl[plat] || data.releaseUrl || `https://github.com/${cfg.githubRepo}`;
+          downloadUrl = dl.smartphone || data.releaseUrl || `https://github.com/${cfg.githubRepo}`;
         }
       } catch (e) {}
 
@@ -75,693 +146,892 @@
         }
       }
 
-      if (!latestVer) throw new Error('Update manifest unavailable');
+      if (!latestVer) throw new Error('Manifest unavailable');
       if (compareVersions(latestVer, APP_VERSION) > 0) {
         state.updateStatus = `Update available: v${latestVer} (current v${APP_VERSION})`;
         state.updateDownloadUrl = downloadUrl;
         const banner = qs('update-banner');
         const txt = qs('update-banner-text');
         const link = qs('update-download-link');
-        if (txt) txt.textContent = `${cfg.name} v${latestVer} is available (installed: v${APP_VERSION})`;
+        if (txt) txt.textContent = `Openworld4all v${latestVer} is available (installed: v${APP_VERSION})`;
         if (link && downloadUrl) link.href = downloadUrl;
         if (banner) banner.classList.remove('hidden');
+        if (dlBtn && downloadUrl) {
+          dlBtn.href = downloadUrl;
+          dlBtn.classList.remove('hidden');
+        }
       } else {
         state.updateStatus = `Up to date (v${APP_VERSION})`;
+        if (dlBtn) dlBtn.classList.add('hidden');
+        if (manual) showToast(`You are on the latest version (v${APP_VERSION})`);
       }
     } catch (e) {
-      state.updateStatus = manual ? `Update check unavailable offline (v${APP_VERSION})` : `v${APP_VERSION}`;
+      state.updateStatus = manual ? `Update check unavailable offline (v${APP_VERSION})` : `Running v${APP_VERSION}`;
     }
-    if (qs('setting-update-status')) qs('setting-update-status').textContent = state.updateStatus;
+    if (statusEl) statusEl.textContent = state.updateStatus;
   }
 
-  try {
-    state.watchlist = JSON.parse(localStorage.getItem(STORAGE_LIST_KEY) || '[]');
-  } catch (e) {
-    state.watchlist = [];
+  // Watchlist & Continue Watching (exact website localStorage keys)
+  function getWatchlist() {
+    return safeParse(localStorage.getItem('myWatchlist'), []);
   }
-
-  function qs(id) { return document.getElementById(id); }
-
-  function saveWatchlist() {
-    localStorage.setItem(STORAGE_LIST_KEY, JSON.stringify(state.watchlist));
+  function saveWatchlist(list) {
+    localStorage.setItem('myWatchlist', JSON.stringify(list));
   }
-
-  function inWatchlist(id) {
-    return state.watchlist.some((x) => String(x.id) === String(id));
+  function isInWatchlist(id) {
+    return getWatchlist().some((x) => String(x.id) === String(id));
   }
-
   function toggleWatchlistItem(item) {
     if (!item) return;
-    if (inWatchlist(item.id)) {
-      state.watchlist = state.watchlist.filter((x) => String(x.id) !== String(item.id));
+    let list = getWatchlist();
+    if (isInWatchlist(item.id)) {
+      list = list.filter((x) => String(x.id) !== String(item.id));
+      saveWatchlist(list);
+      showToast('Removed from My List');
     } else {
-      state.watchlist.unshift({
+      list.unshift({
         id: item.id,
-        mediaType: item.mediaType,
         title: item.title,
+        poster: item.posterSmall || item.poster,
+        mediaType: item.mediaType,
         year: item.year || '',
         rating: item.rating || '',
-        subtitle: item.subtitle || '',
         overview: item.overview || '',
-        poster: item.poster || '',
-        backdrop: item.backdrop || '',
       });
+      saveWatchlist(list);
+      showToast(`Added ${item.title} to My List`);
     }
-    saveWatchlist();
-    if (state.tab === 'mylist') renderMyList();
-    renderHero();
-    updateModalWatchlistBtn();
+    loadWatchlist();
+    updateHeroWatchlistButton();
+    updateDetailWatchlistButtons();
+  }
+  function clearWatchlist() {
+    localStorage.removeItem('myWatchlist');
+    loadWatchlist();
+    updateHeroWatchlistButton();
+    updateDetailWatchlistButtons();
+    showToast('My List cleared');
   }
 
-  function initBranding() {
-    document.title = cfg.name;
-    qs('splash-title').textContent = cfg.name;
-    qs('mobile-brand-name').textContent = cfg.name;
-    if (cfg.seriesLabel) {
-      qs('nav-series-label').textContent = cfg.seriesLabel;
-    }
-    if (cfg.accent) {
-      document.documentElement.style.setProperty('--accent', cfg.accent);
-    }
-    if (cfg.accent2) {
-      document.documentElement.style.setProperty('--accent-2', cfg.accent2);
+  function getHistory() {
+    return safeParse(localStorage.getItem('watchHistory'), {});
+  }
+  function addToHistory(item, season, episode) {
+    if (!item || !item.id) return;
+    const history = getHistory();
+    history[item.id] = {
+      type: item.mediaType === 'tv' ? 'tv' : 'movie',
+      title: item.title || '',
+      poster: item.posterSmall || item.poster || '',
+      lastSeason: season || 1,
+      lastEpisode: episode || 1,
+      timestamp: Date.now(),
+    };
+    localStorage.setItem('watchHistory', JSON.stringify(history));
+    loadContinueWatching();
+  }
+  function removeFromHistory(id) {
+    const history = getHistory();
+    if (history[id]) {
+      delete history[id];
+      localStorage.setItem('watchHistory', JSON.stringify(history));
+      loadContinueWatching();
+      showToast('Removed from Continue Watching');
     }
   }
-
-  function hideSplash() {
-    setTimeout(() => {
-      const sp = qs('splash');
-      if (sp) sp.classList.add('hidden');
-    }, 650);
+  function clearContinueWatching() {
+    localStorage.removeItem('watchHistory');
+    loadContinueWatching();
+    showToast('Continue Watching cleared');
   }
 
-  function createCard(item, rank) {
+  // Card Factory
+  function createMediaCard(item, opts = {}) {
     const card = document.createElement('div');
-    card.className = 'card focusable';
+    card.className = 'media-card focusable';
     card.tabIndex = 0;
-    const poster = item.poster || 'logo.png';
-    const badge = item.rating ? `★ ${item.rating}` : (item.year || '');
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `${item.title}${item.rating ? `, ${item.rating} stars` : ''}`);
+
+    const imgSrc = item.posterSmall || item.poster || cfg.getSVGPlaceholder(item.title);
+    const placeholder = cfg.getSVGPlaceholder(item.title);
+    const ratingText = item.rating ? `${item.rating} ★` : 'N/A ★';
+
     card.innerHTML = `
-      ${rank ? `<div class="card-rank">#${rank}</div>` : ''}
-      ${badge ? `<div class="card-badge">${badge}</div>` : ''}
-      <img class="card-poster" src="${poster}" alt="${escapeHtml(item.title)}" loading="lazy" onload="if(this.src.includes('archive.org/services/img/')&&this.naturalWidth===180&&this.naturalHeight===180){this.onerror=null;this.src='logo.png';this.style.objectFit='contain';this.style.padding='16px';}" onerror="this.onerror=null;this.src='logo.png';this.style.objectFit='contain';this.style.padding='16px';" />
-      <div class="card-info">
-        <div class="card-title">${escapeHtml(item.title)}</div>
-        <div class="card-sub">${escapeHtml(item.subtitle || item.year || (item.mediaType === 'tv' ? 'Series' : 'Movie'))}</div>
+      <div class="media-card-img-wrap">
+        <img class="media-card-img" src="${imgSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <div class="card-rating-badge">${escapeHtml(ratingText)}</div>
+        ${opts.rank ? `<div class="card-rank-badge">#${opts.rank}</div>` : ''}
+        ${opts.progressBadge ? `<div class="card-progress-badge">${escapeHtml(opts.progressBadge)}</div>` : ''}
+        ${opts.nowPlaying ? `<div class="card-now-playing">Now Playing</div>` : ''}
+      </div>
+      <div class="media-card-body">
+        <div class="media-card-title">${escapeHtml(item.title)}</div>
       </div>
     `;
-    card.addEventListener('click', () => openModal(item));
+
+    const img = card.querySelector('.media-card-img');
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = placeholder;
+    };
+
+    if (opts.onRemove) {
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'card-remove-btn focusable';
+      rmBtn.setAttribute('aria-label', `Remove ${item.title}`);
+      rmBtn.innerHTML = '<span>&times;</span>';
+      rmBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        opts.onRemove();
+      });
+      card.appendChild(rmBtn);
+    }
+
+    card.addEventListener('click', () => openDetails(item));
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openModal(item);
+        openDetails(item);
       }
     });
     return card;
   }
 
-  function escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-  }
+  function loadContinueWatching() {
+    const section = qs('continue-watching-section');
+    const listEl = qs('continue-watching-list');
+    if (!section || !listEl) return;
+    const entries = Object.entries(getHistory())
+      .filter(([, v]) => v && v.title)
+      .sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0))
+      .slice(0, 12);
 
-  function renderHero() {
-    const container = qs('hero-container');
-    if (!state.heroItems.length) {
-      container.innerHTML = '';
+    if (!entries.length || state.gridMode) {
+      section.classList.add('hidden');
+      listEl.innerHTML = '';
       return;
     }
+    section.classList.remove('hidden');
+    listEl.innerHTML = '';
+    entries.forEach(([id, entry]) => {
+      const item = {
+        id: Number(id) || id,
+        mediaType: entry.type === 'tv' ? 'tv' : 'movie',
+        title: entry.title,
+        poster: entry.poster,
+        posterSmall: entry.poster,
+      };
+      const badge = entry.type === 'tv' ? `S${entry.lastSeason || 1} E${entry.lastEpisode || 1}` : 'Watched';
+      listEl.appendChild(createMediaCard(item, {
+        progressBadge: badge,
+        onRemove: () => removeFromHistory(id),
+      }));
+    });
+  }
+
+  function loadWatchlist() {
+    const section = qs('watchlist-section');
+    const listEl = qs('watchlist-list');
+    if (!section || !listEl) return;
+    const list = getWatchlist();
+    if (!list.length || state.gridMode) {
+      section.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+    section.classList.remove('hidden');
+    listEl.innerHTML = '';
+    list.forEach((it) => {
+      const item = {
+        id: it.id,
+        mediaType: it.mediaType || it.type || 'movie',
+        title: it.title,
+        poster: it.poster,
+        posterSmall: it.poster,
+        year: it.year || '',
+        rating: it.rating || '',
+        overview: it.overview || '',
+      };
+      listEl.appendChild(createMediaCard(item, {
+        onRemove: () => toggleWatchlistItem(item),
+      }));
+    });
+  }
+
+  // Hero Slider
+  function updateHeroWatchlistButton() {
+    const btn = qs('hero-watchlist-btn');
+    if (!btn || !state.heroItems.length) return;
     const item = state.heroItems[state.heroIndex % state.heroItems.length];
-    const bg = item.backdrop || item.poster || 'logo.png';
-    const isSaved = inWatchlist(item.id);
-    container.innerHTML = `
-      <div class="hero-slide">
-        <img class="hero-bg" src="${bg}" alt="${escapeHtml(item.title)}" onerror="this.src='logo.png'" />
-        <div class="hero-gradient"></div>
-        <div class="hero-content">
-          <div class="hero-badge">${escapeHtml(cfg.name)} • ${escapeHtml(item.mediaType === 'tv' ? 'Series' : 'Featured')}</div>
+    btn.textContent = isInWatchlist(item.id) ? '✓ In My List' : '+ My List';
+  }
+
+  function renderHeroSlider() {
+    const container = qs('hero-slider-container');
+    const slider = qs('hero-slider');
+    const dotsWrap = qs('hero-indicators');
+    if (!container || !slider || !dotsWrap) return;
+
+    const showHero = ['home', 'movies', 'tv'].includes(state.activeTab) && !state.gridMode && state.heroItems.length > 0;
+    container.classList.toggle('hidden', !showHero);
+    if (!showHero) return;
+
+    const slides = state.heroItems.slice(0, 5);
+    slider.innerHTML = '';
+    dotsWrap.innerHTML = '';
+
+    slides.forEach((item, idx) => {
+      const slide = document.createElement('div');
+      slide.className = 'hero-slide' + (idx === state.heroIndex ? ' active' : '');
+      if (item.backdrop) slide.style.backgroundImage = `url('${item.backdrop}')`;
+      const score = item.rating ? Math.round(Number(item.rating) * 10) : 0;
+      const saved = isInWatchlist(item.id);
+      slide.innerHTML = `
+        <div class="hero-overlay-content">
           <h1 class="hero-title">${escapeHtml(item.title)}</h1>
           <div class="hero-meta">
+            ${score ? `<span class="match-badge">Match: ${score}%</span>` : ''}
             ${item.year ? `<span>${escapeHtml(item.year)}</span>` : ''}
-            ${item.rating ? `<span>★ ${escapeHtml(item.rating)}</span>` : ''}
-            ${item.subtitle ? `<span>${escapeHtml(item.subtitle)}</span>` : ''}
+            <span>${escapeHtml(item.subtitle)}</span>
           </div>
-          <p class="hero-desc">${escapeHtml(item.overview || '')}</p>
+          <p class="hero-desc">${escapeHtml(item.overview)}</p>
           <div class="hero-actions">
-            <button id="hero-play-btn" class="btn-primary focusable" tabindex="0">▶ Watch Now</button>
-            <button id="hero-list-btn" class="btn-secondary focusable" tabindex="0">${isSaved ? '✓ In My List' : '+ My List'}</button>
+            <button type="button" class="btn-primary focusable hero-play">▶ Watch Now</button>
+            <button type="button" class="btn-secondary focusable hero-list" ${idx === state.heroIndex ? 'id="hero-watchlist-btn"' : ''}>${saved ? '✓ In My List' : '+ My List'}</button>
           </div>
         </div>
-        <div class="hero-dots">
-          ${state.heroItems.slice(0, 6).map((_, i) => `<button class="hero-dot ${i === state.heroIndex ? 'active' : ''}" data-idx="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}
-        </div>
-      </div>
-    `;
-    qs('hero-play-btn').addEventListener('click', () => openModal(item));
-    qs('hero-list-btn').addEventListener('click', () => toggleWatchlistItem(item));
-    container.querySelectorAll('.hero-dot').forEach((dot) => {
-      dot.addEventListener('click', () => {
-        state.heroIndex = Number(dot.dataset.idx);
-        renderHero();
-      });
+      `;
+      slide.querySelector('.hero-play').addEventListener('click', () => openDetails(item));
+      slide.querySelector('.hero-list').addEventListener('click', () => toggleWatchlistItem(item));
+      slider.appendChild(slide);
+
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'slider-dot focusable' + (idx === state.heroIndex ? ' active' : '');
+      dot.setAttribute('aria-label', `Go to slide ${idx + 1}`);
+      dot.addEventListener('click', () => setHeroSlide(idx));
+      dotsWrap.appendChild(dot);
     });
+  }
+
+  function setHeroSlide(index) {
+    if (!state.heroItems.length) return;
+    state.heroIndex = index % Math.min(state.heroItems.length, 5);
+    const slides = qs('hero-slider').querySelectorAll('.hero-slide');
+    const dots = qs('hero-indicators').querySelectorAll('.slider-dot');
+    slides.forEach((s, i) => s.classList.toggle('active', i === state.heroIndex));
+    dots.forEach((d, i) => d.classList.toggle('active', i === state.heroIndex));
   }
 
   function startHeroRotation() {
     if (state.heroTimer) clearInterval(state.heroTimer);
     state.heroTimer = setInterval(() => {
-      if (state.tab === 'home' && qs('player-modal').classList.contains('hidden') && state.heroItems.length > 1) {
-        state.heroIndex = (state.heroIndex + 1) % Math.min(state.heroItems.length, 6);
-        renderHero();
+      const detailsHidden = qs('details-view').classList.contains('hidden');
+      if (detailsHidden && !state.gridMode && state.heroItems.length > 1) {
+        setHeroSlide((state.heroIndex + 1) % Math.min(state.heroItems.length, 5));
       }
-    }, 7000);
+    }, 6000);
   }
 
-  function renderCategoryPills() {
-    const wrap = qs('category-pills');
-    const cats = cfg.categories || [];
-    wrap.innerHTML = '';
-    cats.forEach((c) => {
-      const btn = document.createElement('button');
-      btn.className = 'pill-btn focusable' + (state.activeCategory === c.id ? ' active' : '');
-      btn.textContent = c.label;
-      btn.tabIndex = 0;
-      btn.addEventListener('click', () => {
-        state.activeCategory = c.id;
-        renderCategoryPills();
-        loadHomeRails();
-      });
-      wrap.appendChild(btn);
+  // JioHotstar Tabs & Subsection Chips
+  function syncNavStates() {
+    ['home', 'movies', 'tv', 'languages', 'genres'].forEach((t) => {
+      const btn = qs(`tab-${t}`);
+      if (btn) btn.classList.toggle('active', state.activeTab === t);
+    });
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+      const target = b.dataset.nav;
+      const isActive = (target === state.activeTab) || (target === 'home' && ['languages', 'genres'].includes(state.activeTab));
+      b.classList.toggle('active', isActive);
     });
   }
 
-  async function loadHomeRails(retry = true) {
-    const container = qs('rails-container');
-    container.innerHTML = '<div style="padding:28px;color:#94a3b8;">Loading catalog...</div>';
+  function renderSubsectionChips(tabKey, activeChipId = 'all') {
+    state.activeChip = activeChipId;
+    const bar = qs('category-pills-bar');
+    if (!bar) return;
+    const chips = cfg.chipsMap[tabKey] || cfg.chipsMap.home;
+    bar.innerHTML = '';
+    chips.forEach((chip) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn focusable' + (chip.id === activeChipId ? ' active' : '');
+      btn.textContent = chip.label;
+      btn.addEventListener('click', () => onSubsectionChipClick(tabKey, chip.id));
+      bar.appendChild(btn);
+    });
+  }
+
+  function onSubsectionChipClick(tabKey, chipId) {
+    renderSubsectionChips(tabKey, chipId);
+    if (!qs('details-view').classList.contains('hidden')) {
+      goBackUI();
+    }
+    if (chipId === 'all') {
+      if (state.gridMode) exitSectionGrid();
+      else qs('curated-shelves-container').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (state.gridMode === 'section' && cfg.sections[chipId]) {
+      exploreSection(chipId);
+      return;
+    }
+    const rail = qs(`rail-${chipId}`);
+    if (rail) {
+      rail.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      rail.classList.add('highlight-ring');
+      setTimeout(() => rail.classList.remove('highlight-ring'), 1800);
+    } else if (cfg.sections[chipId]) {
+      exploreSection(chipId);
+    }
+  }
+
+  function switchHotstarTab(tabKey) {
+    state.activeTab = tabKey;
+    state.gridMode = null;
+    syncNavStates();
+
+    qs('details-view').classList.add('hidden');
+    qs('home-view').classList.remove('hidden');
+    qs('grid-view-container').classList.add('hidden');
+    qs('curated-shelves-container').classList.remove('hidden');
+    qs('hotstar-main-tabs').classList.remove('hidden');
+    qs('category-pills-bar').classList.remove('hidden');
+
+    renderSubsectionChips(tabKey, 'all');
+    renderHeroSlider();
+    loadContinueWatching();
+    loadWatchlist();
+    loadCuratedRails();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // 29 Website Curated Shelves + Per-Rail Pagination
+  function buildCuratedShelvesUI() {
+    const container = qs('curated-shelves-container');
+    if (!container) return;
+    const keys = cfg.getSectionKeysForTab(state.activeTab);
+    container.innerHTML = '';
+    keys.forEach((key) => {
+      const sec = cfg.sections[key];
+      state.railStates[key] = { page: 1 };
+      const section = document.createElement('section');
+      section.id = `rail-${key}`;
+      section.className = 'rail-section';
+      section.innerHTML = `
+        <div class="shelf-header">
+          <div class="shelf-title-wrap">
+            <span>${sec.icon}</span>
+            <h3 class="shelf-title">${escapeHtml(sec.title)}</h3>
+          </div>
+          <div class="rail-actions">
+            <div class="rail-pager">
+              <button type="button" class="rail-page-btn focusable" aria-label="Previous page for ${escapeHtml(sec.title)}" data-delta="-1">‹</button>
+              <span id="rail-page-indicator-${key}" class="rail-page-indicator">Pg 1 (20)</span>
+              <button type="button" class="rail-page-btn focusable" aria-label="Next page for ${escapeHtml(sec.title)}" data-delta="1">›</button>
+            </div>
+            <button type="button" class="btn-secondary focusable rail-explore-btn">Explore All ›</button>
+          </div>
+        </div>
+        <div id="rail-scroller-${key}" class="h-scroller">
+          ${'<div class="shimmer-card"></div>'.repeat(6)}
+        </div>
+      `;
+      section.querySelectorAll('.rail-page-btn').forEach((b) => {
+        b.addEventListener('click', () => changeRailPage(key, Number(b.dataset.delta)));
+      });
+      section.querySelector('.rail-explore-btn').addEventListener('click', () => exploreSection(key));
+      container.appendChild(section);
+    });
+  }
+
+  async function loadRailSection(key, page = 1) {
+    const sec = cfg.sections[key];
+    const scroller = qs(`rail-scroller-${key}`);
+    const indicator = qs(`rail-page-indicator-${key}`);
+    if (!sec || !scroller) return;
+
     try {
-      const rails = await cfg.fetchHomeRails(state.activeCategory);
-      if ((!rails || !rails.some((r) => r.items && r.items.length)) && retry) {
-        await new Promise((res) => setTimeout(res, 900));
-        return loadHomeRails(false);
+      const res = await cfg.fetchRailSection(key, page);
+      if (!res.items.length) {
+        scroller.innerHTML = '<div style="color:#9ca3af;font-size:0.82rem;padding:12px 0;">No titles currently available.</div>';
+        return;
       }
-      state.rails = rails;
-      if (rails.length && rails[0].items.length && state.activeCategory === 'all') {
-        state.heroItems = rails[0].items.slice(0, 6);
+      scroller.innerHTML = '';
+      res.items.forEach((item, idx) => {
+        scroller.appendChild(createMediaCard(item, {
+          rank: sec.ranked && page === 1 && idx < 10 ? idx + 1 : null,
+        }));
+      });
+      if (indicator) indicator.textContent = `Pg ${page} (20)`;
+
+      const heroKey = state.activeTab === 'movies' ? 'trending_movies' : (state.activeTab === 'tv' ? 'trending_tv' : 'trending');
+      if (key === heroKey && page === 1) {
+        state.heroItems = res.items.slice(0, 5);
         state.heroIndex = 0;
-        renderHero();
+        renderHeroSlider();
       }
-      container.innerHTML = '';
-      rails.forEach((rail) => {
-        if (!rail.items || !rail.items.length) return;
-        const sec = document.createElement('div');
-        sec.className = 'rail';
-        sec.innerHTML = `<div class="rail-header"><h2 class="rail-title">${escapeHtml(rail.title)}</h2></div>`;
-        const track = document.createElement('div');
-        track.className = 'rail-track';
-        rail.items.forEach((item, idx) => {
-          track.appendChild(createCard(item, rail.ranked ? idx + 1 : null));
-        });
-        sec.appendChild(track);
-        container.appendChild(sec);
-      });
-    } catch (err) {
-      if (retry) {
-        await new Promise((res) => setTimeout(res, 900));
-        return loadHomeRails(false);
-      }
-      container.innerHTML = `<div style="padding:28px;color:#f87171;">Failed to load data: ${escapeHtml(err.message || err)}<div style="margin-top:12px;"><button class="btn-primary focusable" type="button" onclick="App.reloadHome()">Retry Catalog</button></div></div>`;
-    }
-  }
-
-  async function loadGrid(tab, reset = true) {
-    if (reset) {
-      state.gridTab = tab;
-      state.gridPage = 1;
-      qs('grid-results').innerHTML = '<div style="color:#94a3b8;">Loading...</div>';
-    }
-    qs('grid-title').textContent = tab === 'series' ? (cfg.seriesLabel || 'Series') : 'Movies';
-    try {
-      const res = await cfg.fetchGrid(tab, state.gridPage);
-      if (reset) qs('grid-results').innerHTML = '';
-      res.items.forEach((item) => qs('grid-results').appendChild(createCard(item)));
-      qs('load-more-btn').style.display = res.hasMore ? 'inline-flex' : 'none';
-    } catch (err) {
-      qs('grid-results').innerHTML = `<div style="color:#f87171;">Error loading items.</div>`;
-    }
-  }
-
-  let searchDebounce = null;
-  async function runSearch(q) {
-    const resEl = qs('search-results');
-    if (!q) {
-      resEl.innerHTML = '';
-      return;
-    }
-    resEl.innerHTML = '<div style="color:#94a3b8;">Searching...</div>';
-    try {
-      const items = await cfg.search(q);
-      resEl.innerHTML = items.length ? '' : '<div style="color:#94a3b8;">No results found.</div>';
-      items.forEach((it) => resEl.appendChild(createCard(it)));
+      dismissPreloader();
     } catch (e) {
-      resEl.innerHTML = '<div style="color:#f87171;">Search failed.</div>';
-    }
-  }
-
-  function setupSearch() {
-    const input = qs('search-input');
-    input.addEventListener('input', () => {
-      clearTimeout(searchDebounce);
-      const q = input.value.trim();
-      searchDebounce = setTimeout(() => runSearch(q), 350);
-    });
-  }
-
-  function searchActor(name) {
-    const q = String(name || '').trim();
-    if (!q) return;
-    closeModal();
-    navigate('search');
-    const input = qs('search-input');
-    if (input) input.value = q;
-    runSearch(q);
-  }
-
-  function renderMyList() {
-    const el = qs('mylist-results');
-    el.innerHTML = '';
-    if (!state.watchlist.length) {
-      el.innerHTML = '<div style="color:#94a3b8;">Your list is empty. Add titles using + My List.</div>';
-      return;
-    }
-    state.watchlist.forEach((item) => el.appendChild(createCard(item)));
-  }
-
-  function renderSettings() {
-    const panel = qs('settings-panel');
-    panel.innerHTML = `
-      <div class="setting-card">
-        <h4>Default Streaming Server</h4>
-        <p>Select preferred playback server for ${escapeHtml(cfg.name)}.</p>
-        <select id="setting-server" class="select-input focusable">
-          ${cfg.servers.map((s) => `<option value="${s.id}" ${s.id === state.currentServer ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
-        </select>
-      </div>
-      ${cfg.languages ? `
-      <div class="setting-card">
-        <h4>Preferred Audio / Track</h4>
-        <select id="setting-lang" class="select-input focusable">
-          ${cfg.languages.map((l) => `<option value="${l.id}" ${l.id === state.currentLang ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}
-        </select>
-      </div>` : ''}
-      ${cfg.renderExtraSettings ? cfg.renderExtraSettings() : ''}
-      <div class="setting-card">
-        <h4>My List Data</h4>
-        <p>${state.watchlist.length} saved item(s) on this device.</p>
-        <button id="clear-list-btn" class="btn-secondary focusable">Clear My List</button>
-      </div>
-      <div class="setting-card">
-        <h4>App Updates (Auto Check Enabled)</h4>
-        <p id="setting-update-status">${escapeHtml(state.updateStatus)}</p>
-        <div class="hero-actions">
-          <button id="check-update-btn" class="btn-secondary focusable" type="button">Check for Updates</button>
-          ${state.updateDownloadUrl ? `<a class="btn-primary focusable" target="_blank" rel="noopener noreferrer" href="${escapeHtml(state.updateDownloadUrl)}">Download Update</a>` : ''}
+      scroller.innerHTML = `
+        <div style="color:#ffc107;font-size:0.84rem;padding:8px 0;">
+          Could not load ${escapeHtml(sec.title)}.
+          <button type="button" class="btn-secondary focusable" style="margin-left:8px;" onclick="App.retryRail('${key}', ${page})">Retry</button>
         </div>
-      </div>
-      <div class="setting-card">
-        <h4>About</h4>
-        <p>${escapeHtml(cfg.name)} v${APP_VERSION} • Source: ${escapeHtml(cfg.sourceDomain)}</p>
-      </div>
-    `;
-    qs('check-update-btn').addEventListener('click', () => checkForUpdates(true));
-    qs('setting-server').addEventListener('change', (e) => {
-      state.currentServer = e.target.value;
-      localStorage.setItem(STORAGE_SERVER_KEY, state.currentServer);
-    });
-    if (qs('setting-lang')) {
-      qs('setting-lang').addEventListener('change', (e) => {
-        state.currentLang = e.target.value;
-        localStorage.setItem(STORAGE_LANG_KEY, state.currentLang);
+      `;
+      dismissPreloader();
+    }
+  }
+
+  function changeRailPage(key, delta) {
+    const st = state.railStates[key] || { page: 1 };
+    const next = st.page + delta;
+    if (next < 1) return;
+    st.page = next;
+    state.railStates[key] = st;
+    loadRailSection(key, next);
+  }
+
+  function loadCuratedRails() {
+    buildCuratedShelvesUI();
+    const keys = cfg.getSectionKeysForTab(state.activeTab);
+    keys.forEach((key) => loadRailSection(key, 1));
+  }
+
+  // Explore All & Search Grid View with Numbered Pagination
+  function exploreSection(key) {
+    const sec = cfg.sections[key];
+    if (!sec) return;
+    state.gridMode = 'section';
+    state.gridPath = sec.path;
+    state.gridParams = { ...sec.params };
+    state.gridPage = 1;
+
+    qs('details-view').classList.add('hidden');
+    qs('home-view').classList.remove('hidden');
+    qs('hero-slider-container').classList.add('hidden');
+    qs('continue-watching-section').classList.add('hidden');
+    qs('watchlist-section').classList.add('hidden');
+    qs('curated-shelves-container').classList.add('hidden');
+    qs('grid-view-container').classList.remove('hidden');
+    qs('home-title').textContent = `${sec.icon} ${sec.title}`;
+
+    renderSubsectionChips(state.activeTab, key);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    loadGridPage();
+  }
+
+  function exitSectionGrid() {
+    state.gridMode = null;
+    qs('grid-view-container').classList.add('hidden');
+    qs('curated-shelves-container').classList.remove('hidden');
+    qs('hotstar-main-tabs').classList.remove('hidden');
+    qs('category-pills-bar').classList.remove('hidden');
+
+    renderSubsectionChips(state.activeTab, 'all');
+    renderHeroSlider();
+    loadContinueWatching();
+    loadWatchlist();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderPagination(page, total) {
+    const info = qs('pagination-info');
+    const wrap = qs('pagination-controls');
+    if (!wrap) return;
+    if (info) info.textContent = `Showing 20 items • Page ${page} of ${total}`;
+
+    wrap.innerHTML = '';
+    const mkBtn = (label, targetPage, active = false, disabled = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pg-btn focusable' + (active ? ' active' : '');
+      b.textContent = label;
+      b.disabled = disabled;
+      b.addEventListener('click', () => {
+        state.gridPage = targetPage;
+        loadGridPage();
+        qs('grid-view-container').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-    }
-    qs('clear-list-btn').addEventListener('click', () => {
-      state.watchlist = [];
-      saveWatchlist();
-      renderSettings();
-    });
-    if (cfg.bindExtraSettings) cfg.bindExtraSettings();
-  }
-
-  function navigate(tab) {
-    state.tab = tab;
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
-    if (tab === 'home') {
-      qs('view-home').classList.add('active');
-    } else if (tab === 'search') {
-      qs('view-search').classList.add('active');
-      setTimeout(() => qs('search-input').focus(), 100);
-    } else if (tab === 'series' || tab === 'movies') {
-      qs('view-grid').classList.add('active');
-      loadGrid(tab, true);
-    } else if (tab === 'mylist') {
-      qs('view-mylist').classList.add('active');
-      renderMyList();
-    } else if (tab === 'settings') {
-      qs('view-settings').classList.add('active');
-      renderSettings();
-    }
-  }
-
-  function updateModalWatchlistBtn() {
-    if (!state.currentItem) return;
-    const text = inWatchlist(state.currentItem.id) ? '✓ In My List' : '+ My List';
-    const topBtn = qs('modal-watchlist-btn');
-    const detailBtn = qs('detail-watchlist-btn');
-    if (topBtn) topBtn.textContent = text;
-    if (detailBtn) detailBtn.textContent = text;
-  }
-
-  function renderServerList() {
-    const el = qs('server-list');
-    el.innerHTML = '';
-    cfg.servers.forEach((srv) => {
-      const btn = document.createElement('button');
-      btn.className = 'pill-btn focusable' + (state.currentServer === srv.id ? ' active' : '');
-      btn.textContent = srv.label;
-      btn.addEventListener('click', () => {
-        state.currentServer = srv.id;
-        localStorage.setItem(STORAGE_SERVER_KEY, srv.id);
-        renderServerList();
-        loadPlayerFrame();
-      });
-      el.appendChild(btn);
-    });
-  }
-
-  function renderLangList() {
-    const group = qs('lang-group');
-    const el = qs('lang-list');
-    if (!cfg.languages) {
-      group.style.display = 'none';
-      return;
-    }
-    group.style.display = 'flex';
-    el.innerHTML = '';
-    cfg.languages.forEach((lang) => {
-      const btn = document.createElement('button');
-      btn.className = 'pill-btn focusable' + (state.currentLang === lang.id ? ' active' : '');
-      btn.textContent = lang.label;
-      btn.addEventListener('click', () => {
-        state.currentLang = lang.id;
-        localStorage.setItem(STORAGE_LANG_KEY, lang.id);
-        renderLangList();
-        loadPlayerFrame();
-      });
-      el.appendChild(btn);
-    });
-  }
-
-  async function renderEpisodeControls(item, prefetchedDetails = null) {
-    const wrap = qs('episode-controls');
-    if (item.mediaType !== 'tv' && !item.episodes) {
-      wrap.style.display = 'none';
-      return;
-    }
-    wrap.style.display = 'block';
-    const seasonSelect = qs('season-select');
-    const epList = qs('episode-list');
-    const details = prefetchedDetails || (cfg.fetchSeriesDetails ? await cfg.fetchSeriesDetails(item) : { seasons: [{ season_number: 1, episode_count: item.episodes || 12 }] });
-    if (!state.currentItem || String(state.currentItem.id) !== String(item.id)) return;
-    const seasons = details.seasons && details.seasons.length ? details.seasons : [{ season_number: 1, episode_count: item.episodes || 12 }];
-
-    seasonSelect.innerHTML = seasons.map((s) => `<option value="${s.season_number}">Season ${s.season_number}</option>`).join('');
-    if (!seasons.some((s) => Number(s.season_number) === Number(state.currentSeason))) {
-      state.currentSeason = Number(seasons[0].season_number) || 1;
-    }
-    seasonSelect.value = String(state.currentSeason);
-
-    const drawEpisodes = async (sNum) => {
-      const found = seasons.find((s) => Number(s.season_number) === Number(sNum)) || seasons[0];
-      let episodes = [];
-      if (typeof cfg.fetchSeasonEpisodes === 'function') {
-        episodes = await cfg.fetchSeasonEpisodes(item, sNum);
-      }
-      if (!state.currentItem || String(state.currentItem.id) !== String(item.id) || Number(state.currentSeason) !== Number(sNum)) return;
-      if (!episodes.length) {
-        const count = Math.min(found.episode_count || 12, 100);
-        for (let i = 1; i <= count; i++) {
-          episodes.push({ episode_number: i, name: '' });
-        }
-      }
-      epList.innerHTML = '';
-      episodes.forEach((ep) => {
-        const epNum = Number(ep.episode_number) || 1;
-        const b = document.createElement('button');
-        b.className = 'ep-btn focusable' + (state.currentEpisode === epNum ? ' active' : '');
-        b.textContent = ep.name && ep.name !== `Episode ${epNum}` ? `Ep ${epNum}: ${ep.name}` : `Ep ${epNum}`;
-        if (ep.name) b.title = ep.name;
-        b.addEventListener('click', () => {
-          state.currentEpisode = epNum;
-          epList.querySelectorAll('.ep-btn').forEach((btn, idx) => {
-            btn.classList.toggle('active', Number(episodes[idx].episode_number) === epNum);
-          });
-          loadPlayerFrame();
-        });
-        epList.appendChild(b);
-      });
+      return b;
     };
 
-    seasonSelect.onchange = () => {
-      state.currentSeason = Number(seasonSelect.value);
-      state.currentEpisode = 1;
-      drawEpisodes(state.currentSeason);
-      loadPlayerFrame();
-    };
-    await drawEpisodes(state.currentSeason);
+    wrap.appendChild(mkBtn('Prev', page - 1, false, page <= 1));
+    const maxVis = 5;
+    let start = Math.max(1, page - 2);
+    const end = Math.min(total, start + maxVis - 1);
+    if (end - start < maxVis - 1) start = Math.max(1, end - maxVis + 1);
+
+    if (start > 1) wrap.appendChild(mkBtn('1', 1, page === 1));
+    for (let p = start; p <= end; p++) {
+      wrap.appendChild(mkBtn(String(p), p, p === page));
+    }
+    if (end < total) wrap.appendChild(mkBtn(String(total), total, page === total));
+    wrap.appendChild(mkBtn('Next', page + 1, false, page >= total));
   }
 
-  async function loadPlayerFrame() {
-    if (!state.currentItem) return;
-    const iframe = qs('player-iframe');
-    const video = qs('player-video');
-    const loader = qs('player-loading');
-    loader.classList.remove('hidden');
+  async function loadGridPage() {
+    if (state.gridLoading) return;
+    state.gridLoading = true;
+    qs('loader').classList.remove('hidden');
+    const main = qs('main');
+    main.innerHTML = '';
 
-    let resolved;
-    if (typeof cfg.resolveStream === 'function') {
-      resolved = await cfg.resolveStream(state.currentItem, state.currentServer, state.currentSeason, state.currentEpisode, state.currentLang);
-    } else {
-      resolved = {
-        kind: 'iframe',
-        url: cfg.getStreamUrl(state.currentItem, state.currentServer, state.currentSeason, state.currentEpisode, state.currentLang),
-      };
-    }
-    state.currentStreamUrl = (resolved && resolved.url) ? resolved.url : '';
-
-    if (resolved && resolved.kind === 'video' && video) {
-      iframe.classList.add('hidden');
-      iframe.src = 'about:blank';
-      video.classList.remove('hidden');
-      video.src = resolved.url;
-      const hideLoader = () => loader.classList.add('hidden');
-      video.onloadedmetadata = hideLoader;
-      video.onloadeddata = hideLoader;
-      video.oncanplay = hideLoader;
-      video.onplaying = hideLoader;
-      video.ontimeupdate = hideLoader;
-      video.onerror = () => {
-        // Fallback to Archive.org embed iframe if direct video fails
-        video.classList.add('hidden');
-        video.pause();
-        video.removeAttribute('src');
-        iframe.classList.remove('hidden');
-        const fallbackUrl = cfg.getStreamUrl(state.currentItem, 'archive_embed', state.currentSeason, state.currentEpisode, state.currentLang);
-        state.currentStreamUrl = fallbackUrl;
-        iframe.src = fallbackUrl;
-        loader.classList.add('hidden');
-      };
-      video.play().catch(() => {});
-      setTimeout(hideLoader, 2200);
-    } else {
-      if (video) {
-        video.classList.add('hidden');
-        video.pause();
-        video.removeAttribute('src');
-      }
-      iframe.classList.remove('hidden');
-      iframe.referrerPolicy = state.currentServer === 'embedwave' ? 'no-referrer' : 'no-referrer-when-downgrade';
-      iframe.src = resolved.url;
-      iframe.onload = () => loader.classList.add('hidden');
-      setTimeout(() => loader.classList.add('hidden'), 2800);
-    }
-  }
-
-  function toggleFullscreen() {
-    const stage = qs('player-stage');
-    if (!stage) return;
-    const video = qs('player-video');
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    if (state.isFullscreen || stage.classList.contains('is-fullscreen')) {
-      state.isFullscreen = false;
-      stage.classList.remove('is-fullscreen');
-      const exit = document.exitFullscreen || document.webkitExitFullscreen;
-      if (fsEl && exit) try { exit.call(document); } catch (e) {}
-      return;
-    }
-    state.isFullscreen = true;
-    stage.classList.add('is-fullscreen');
-    if (video && !video.classList.contains('hidden') && typeof video.webkitEnterFullscreen === 'function') {
-      try { video.webkitEnterFullscreen(); return; } catch (e) {}
-    }
-    const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
-    if (req) {
-      try {
-        const p = req.call(stage);
-        if (p && p.catch) p.catch(() => {});
-      } catch (e) {}
-    }
-  }
-
-  function formatRuntime(minutes) {
-    const mins = Number(minutes) || 0;
-    if (!mins) return '';
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return h ? `${h}h ${m}m` : `${m}m`;
-  }
-
-  function playTrailer(clip) {
-    if (!clip || !clip.key) return;
-    const iframe = qs('player-iframe');
-    const video = qs('player-video');
-    const loader = qs('player-loading');
-    if (video) {
-      video.classList.add('hidden');
-      video.pause();
-      video.removeAttribute('src');
-    }
-    iframe.classList.remove('hidden');
-    iframe.referrerPolicy = 'no-referrer-when-downgrade';
-    iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(clip.key)}?autoplay=1&rel=0`;
-    state.currentStreamUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(clip.key)}`;
-    if (loader) {
-      loader.classList.remove('hidden');
-      iframe.onload = () => loader.classList.add('hidden');
-      setTimeout(() => loader.classList.add('hidden'), 2200);
-    }
-    const modal = qs('player-modal');
-    if (modal) modal.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function renderDetailHeader(info) {
-    const isTv = info.mediaType === 'tv';
-    const runtimeLabel = isTv
-      ? (info.numberOfSeasons ? `${info.numberOfSeasons} Season${info.numberOfSeasons > 1 ? 's' : ''}` : '')
-      : formatRuntime(info.runtime);
-
-    qs('modal-title').textContent = info.title || 'Untitled';
-    qs('modal-meta').textContent = [
-      info.year,
-      info.rating ? `★ ${info.rating}` : '',
-      runtimeLabel,
-      info.subtitle || (isTv ? 'Series' : 'Movie'),
-    ].filter(Boolean).join(' • ');
-
-    const poster = qs('detail-poster');
-    if (poster) {
-      poster.style.objectFit = '';
-      poster.style.padding = '';
-      poster.onerror = () => {
-        poster.onerror = null;
-        poster.src = 'logo.png';
-        poster.style.objectFit = 'contain';
-        poster.style.padding = '12px';
-      };
-      poster.src = info.poster || 'logo.png';
-      poster.alt = info.title || 'Poster';
-    }
-    qs('detail-title').textContent = info.title || 'Untitled';
-    const taglineEl = qs('detail-tagline');
-    if (taglineEl) {
-      if (info.tagline) {
-        taglineEl.textContent = info.tagline;
-        taglineEl.classList.remove('hidden');
+    try {
+      const res = await cfg.fetchPath(state.gridPath, { ...state.gridParams, page: state.gridPage });
+      state.gridTotalPages = res.totalPages || 1;
+      if (!res.items.length) {
+        main.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#9ca3af;">No results found.</div>';
       } else {
-        taglineEl.textContent = '';
-        taglineEl.classList.add('hidden');
+        res.items.forEach((item) => main.appendChild(createMediaCard(item)));
       }
+      renderPagination(state.gridPage, state.gridTotalPages);
+    } catch (e) {
+      main.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:#ffc107;">Failed to load content (${escapeHtml(e.message || e)}).</div>`;
+    } finally {
+      state.gridLoading = false;
+      qs('loader').classList.add('hidden');
     }
-
-    const badges = [];
-    if (info.votePercent) badges.push(`<span class="detail-badge score">${info.votePercent}% Score</span>`);
-    if (info.rating) badges.push(`<span class="detail-badge">★ ${escapeHtml(info.rating)}</span>`);
-    if (info.year) badges.push(`<span class="detail-badge">${escapeHtml(info.year)}</span>`);
-    if (runtimeLabel) badges.push(`<span class="detail-badge">${escapeHtml(runtimeLabel)}</span>`);
-    if (info.status) badges.push(`<span class="detail-badge">${escapeHtml(info.status)}</span>`);
-    qs('detail-badges').innerHTML = badges.join('');
-
-    const genres = (info.genres || []).map((g) => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('');
-    qs('detail-genres').innerHTML = genres;
-    qs('modal-overview').textContent = info.overview || 'No overview available.';
   }
 
-  function renderTrailersSection(videos) {
-    const sec = qs('detail-trailers-section');
-    if (!sec) return;
-    if (!videos || !videos.length) {
-      sec.innerHTML = '';
-      sec.classList.add('hidden');
-      return;
-    }
-    sec.classList.remove('hidden');
-    sec.innerHTML = `<h3 class="detail-section-title">🎬 Official Trailers &amp; Bonus Clips</h3><div class="detail-scroller"></div>`;
-    const scroller = sec.querySelector('.detail-scroller');
-    videos.forEach((clip) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'trailer-card focusable';
-      btn.innerHTML = `
-        <div class="trailer-thumb-wrap">
-          <img class="trailer-thumb" src="https://img.youtube.com/vi/${escapeHtml(clip.key)}/hqdefault.jpg" alt="${escapeHtml(clip.name)}" loading="lazy" onerror="this.onerror=null;this.src='logo.png';" />
-          <span class="trailer-play-icon" aria-hidden="true">▶</span>
-        </div>
-        <div class="trailer-meta">
-          <div class="trailer-name">${escapeHtml(clip.name)}</div>
-          <div class="trailer-type">${escapeHtml(clip.type || 'Trailer')}</div>
-        </div>
-      `;
-      btn.addEventListener('click', () => playTrailer(clip));
-      scroller.appendChild(btn);
+  // Search & Live Suggestions
+  let searchTimer = null;
+  function initSearch() {
+    const input = qs('search');
+    const form = qs('form');
+    const clearBtn = qs('clear-search');
+    const sugg = qs('suggestions');
+
+    input.addEventListener('input', () => {
+      const q = input.value;
+      clearBtn.classList.toggle('hidden', q.length === 0);
+      clearTimeout(searchTimer);
+      if (q.trim().length > 1) {
+        searchTimer = setTimeout(() => loadSuggestions(q.trim()), 180);
+      } else {
+        sugg.classList.add('hidden');
+        sugg.innerHTML = '';
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSearchQuery(input.value.trim());
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!sugg.contains(e.target) && e.target !== input) {
+        sugg.classList.add('hidden');
+      }
     });
   }
 
-  function renderCastSection(cast) {
-    const sec = qs('detail-cast-section');
-    if (!sec) return;
-    if (!cast || !cast.length) {
-      sec.innerHTML = '';
-      sec.classList.add('hidden');
-      return;
+  async function loadSuggestions(query) {
+    const sugg = qs('suggestions');
+    const input = qs('search');
+    try {
+      const results = await cfg.fetchSuggestions(query);
+      if (document.activeElement !== input || !results.length) {
+        sugg.classList.add('hidden');
+        return;
+      }
+      sugg.innerHTML = '';
+      results.forEach((item) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'suggestion-item focusable';
+        row.innerHTML = `
+          <img class="suggestion-thumb" src="${item.posterSmall}" alt="${escapeHtml(item.title)}" />
+          <div class="suggestion-meta">
+            <div class="suggestion-title">${escapeHtml(item.title)}</div>
+            <div class="suggestion-sub">${escapeHtml(item.year || '')} • ${item.mediaType.toUpperCase()}</div>
+          </div>
+        `;
+        row.querySelector('img').onerror = (ev) => {
+          ev.target.onerror = null;
+          ev.target.src = cfg.getSVGPlaceholder(item.title);
+        };
+        row.addEventListener('click', () => {
+          sugg.classList.add('hidden');
+          openDetails(item);
+        });
+        sugg.appendChild(row);
+      });
+      sugg.classList.remove('hidden');
+    } catch (e) {
+      sugg.classList.add('hidden');
     }
-    sec.classList.remove('hidden');
-    sec.innerHTML = `<h3 class="detail-section-title">✨ Top Cast &amp; Crew</h3><div class="detail-scroller"></div>`;
-    const scroller = sec.querySelector('.detail-scroller');
-    cast.forEach((actor) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cast-card focusable';
-      btn.innerHTML = `
-        <img class="cast-avatar" src="${actor.profile || 'logo.png'}" alt="${escapeHtml(actor.name)}" loading="lazy" onerror="this.onerror=null;this.src='logo.png';" />
-        <span class="cast-name">${escapeHtml(actor.name)}</span>
-        <span class="cast-role">${escapeHtml(actor.character || '')}</span>
-      `;
-      btn.addEventListener('click', () => searchActor(actor.name));
-      scroller.appendChild(btn);
+  }
+
+  function runSearchQuery(q) {
+    if (!q) return;
+    qs('suggestions').classList.add('hidden');
+    qs('search').blur();
+
+    state.gridMode = 'search';
+    state.gridPath = 'search/multi';
+    state.gridParams = { query: q };
+    state.gridPage = 1;
+
+    qs('details-view').classList.add('hidden');
+    qs('home-view').classList.remove('hidden');
+    qs('hero-slider-container').classList.add('hidden');
+    qs('continue-watching-section').classList.add('hidden');
+    qs('watchlist-section').classList.add('hidden');
+    qs('curated-shelves-container').classList.add('hidden');
+    qs('hotstar-main-tabs').classList.add('hidden');
+    qs('category-pills-bar').classList.add('hidden');
+    qs('grid-view-container').classList.remove('hidden');
+    qs('home-title').textContent = `Search: "${q}"`;
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    loadGridPage();
+  }
+
+  function clearSearch(e) {
+    if (e) e.stopPropagation();
+    qs('search').value = '';
+    qs('clear-search').classList.add('hidden');
+    qs('suggestions').classList.add('hidden');
+    exitSectionGrid();
+  }
+
+  function focusSearch() {
+    if (!qs('details-view').classList.contains('hidden')) goBackUI();
+    const s = qs('search');
+    if (s) {
+      s.focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function handleActorSearch(actorName) {
+    const q = String(actorName || '').trim();
+    if (!q) return;
+    qs('search').value = q;
+    qs('clear-search').classList.remove('hidden');
+    runSearchQuery(q);
+  }
+
+  // Details & Player View
+  function updateDetailWatchlistButtons() {
+    if (!state.currentPlaying) return;
+    const saved = isInWatchlist(state.currentPlaying.id);
+    const btn = qs('details-watchlist-btn');
+    if (btn) {
+      btn.textContent = saved ? '✓ Saved in My List' : '+ Add to List';
+      btn.className = (saved ? 'btn-primary' : 'btn-secondary') + ' focusable';
+    }
+  }
+
+  function loadStreamFrame(url) {
+    const iframe = qs('streaming-player');
+    const loader = qs('player-loading');
+    if (!iframe) return;
+    state.currentStreamUrl = url;
+    if (loader) loader.classList.remove('hidden');
+    iframe.referrerPolicy = state.currentServer === 'embedwave' ? 'no-referrer' : 'no-referrer-when-downgrade';
+    iframe.src = url;
+    iframe.onload = () => { if (loader) loader.classList.add('hidden'); };
+    setTimeout(() => { if (loader) loader.classList.add('hidden'); }, 2600);
+  }
+
+  function playEpisode(season, episode) {
+    if (!state.currentPlaying) return;
+    state.currentPlaying.season = Number(season) || 1;
+    state.currentPlaying.episode = Number(episode) || 1;
+
+    const epSelect = qs('episode-select');
+    if (epSelect) epSelect.value = String(state.currentPlaying.episode);
+    document.querySelectorAll('#ep-pills-row .ep-btn').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.ep) === state.currentPlaying.episode);
+    });
+
+    const url = cfg.getStreamUrl(
+      state.currentPlaying,
+      state.currentServer,
+      state.currentPlaying.season,
+      state.currentPlaying.episode
+    );
+    loadStreamFrame(url);
+    addToHistory(state.currentPlaying, state.currentPlaying.season, state.currentPlaying.episode);
+  }
+
+  function renderServerButtons() {
+    const wrap = qs('server-clusters-wrap');
+    if (!wrap || !state.currentPlaying) return;
+    wrap.innerHTML = '';
+
+    cfg.serverGroups.forEach((grp) => {
+      const box = document.createElement('div');
+      box.className = 'server-group';
+      box.innerHTML = `<span class="server-group-label ${grp.tone}">${escapeHtml(grp.title)}</span><div class="server-pill-row"></div>`;
+      const row = box.querySelector('.server-pill-row');
+      grp.items.forEach((srv) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'server-btn focusable' + (srv.id === state.currentServer ? ' active' : '');
+        btn.textContent = srv.label;
+        btn.addEventListener('click', () => {
+          state.currentServer = srv.id;
+          renderServerButtons();
+          playEpisode(state.currentPlaying.season, state.currentPlaying.episode);
+        });
+        row.appendChild(btn);
+      });
+      wrap.appendChild(box);
     });
   }
 
-  function renderCardSection(sectionId, heading, items, currentId = null) {
+  async function renderSeasonEpisodes(tvId, seasonNum, autoPlay = false) {
+    const epSelect = qs('episode-select');
+    const pillsRow = qs('ep-pills-row');
+    if (!epSelect || !pillsRow) return;
+
+    const episodes = await cfg.fetchSeasonEpisodes(tvId, seasonNum);
+    if (!state.currentPlaying || String(state.currentPlaying.id) !== String(tvId)) return;
+
+    const list = episodes.length
+      ? episodes
+      : Array.from({ length: 12 }, (_, idx) => ({ episode_number: idx + 1, name: `Episode ${idx + 1}` }));
+    state.seasonEpisodes = list;
+
+    epSelect.innerHTML = list
+      .map((ep) => `<option value="${ep.episode_number}">Ep ${ep.episode_number}: ${escapeHtml(ep.name)}</option>`)
+      .join('');
+    if (!list.some((ep) => Number(ep.episode_number) === Number(state.currentPlaying.episode))) {
+      state.currentPlaying.episode = Number(list[0].episode_number) || 1;
+    }
+    epSelect.value = String(state.currentPlaying.episode);
+
+    pillsRow.innerHTML = '';
+    list.forEach((ep) => {
+      const n = Number(ep.episode_number) || 1;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ep-btn focusable' + (n === state.currentPlaying.episode ? ' active' : '');
+      b.dataset.ep = String(n);
+      b.textContent = ep.name && ep.name !== `Episode ${n}` ? `Ep ${n}: ${ep.name}` : `Ep ${n}`;
+      b.addEventListener('click', () => playEpisode(seasonNum, n));
+      pillsRow.appendChild(b);
+    });
+
+    if (autoPlay) playEpisode(seasonNum, 1);
+  }
+
+  function renderDetailsMetadata(details) {
+    const container = qs('details-metadata-content');
+    if (!container) return;
+
+    const isTv = details.mediaType === 'tv';
+    const runtimeStr = isTv
+      ? `${details.numberOfSeasons || 1} Season${(details.numberOfSeasons || 1) > 1 ? 's' : ''}`
+      : formatRuntime(details.runtime);
+    const saved = isInWatchlist(details.id);
+
+    container.innerHTML = `
+      <div class="detail-hero-card">
+        <img id="detail-hero-poster" class="detail-poster" src="${details.poster}" alt="${escapeHtml(details.title)}" />
+        <div class="detail-info">
+          <h1 class="detail-title">${escapeHtml(details.title)}</h1>
+          ${details.tagline ? `<p class="detail-tagline">${escapeHtml(details.tagline)}</p>` : ''}
+          <div class="detail-badges">
+            ${details.votePercent ? `<span class="detail-badge score">${details.votePercent}% Score</span>` : ''}
+            ${details.rating ? `<span class="detail-badge">★ ${escapeHtml(details.rating)}</span>` : ''}
+            ${details.year ? `<span class="detail-badge">${escapeHtml(details.year)}</span>` : ''}
+            ${runtimeStr ? `<span class="detail-badge">${escapeHtml(runtimeStr)}</span>` : ''}
+            ${details.status ? `<span class="detail-badge">${escapeHtml(details.status)}</span>` : ''}
+          </div>
+          ${details.genres && details.genres.length ? `<div class="detail-genres">${details.genres.map((g) => `<span class="genre-pill">${escapeHtml(g.name)}</span>`).join('')}</div>` : ''}
+          <p class="detail-overview">${escapeHtml(details.overview || 'No overview available.')}</p>
+          <div>
+            <button id="details-watchlist-btn" type="button" class="${saved ? 'btn-primary' : 'btn-secondary'} focusable">${saved ? '✓ Saved in My List' : '+ Add to List'}</button>
+          </div>
+        </div>
+      </div>
+      <div id="detail-trailers-section" class="detail-section hidden"></div>
+      <div id="detail-cast-section" class="detail-section hidden"></div>
+      <div id="detail-collection-section" class="detail-section hidden"></div>
+      <div id="detail-related-section" class="detail-section">
+        <div style="color:#9ca3af;font-size:0.86rem;">Loading related titles &amp; universe...</div>
+      </div>
+      <div id="detail-recommended-section" class="detail-section hidden"></div>
+      <div id="detail-similar-section" class="detail-section hidden"></div>
+    `;
+
+    const posterImg = qs('detail-hero-poster');
+    if (posterImg) {
+      posterImg.onerror = () => {
+        posterImg.onerror = null;
+        posterImg.src = cfg.getSVGPlaceholder(details.title);
+      };
+    }
+    const wlBtn = qs('details-watchlist-btn');
+    if (wlBtn) wlBtn.addEventListener('click', () => toggleWatchlistItem(state.currentPlaying));
+
+    if (details.videos && details.videos.length) {
+      const sec = qs('detail-trailers-section');
+      sec.classList.remove('hidden');
+      sec.innerHTML = `<h3 class="detail-section-title">🎬 Official Trailers &amp; Bonus Clips</h3><div class="h-scroller"></div>`;
+      const row = sec.querySelector('.h-scroller');
+      details.videos.forEach((clip) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'trailer-card focusable';
+        b.innerHTML = `
+          <div class="trailer-thumb-wrap">
+            <img class="trailer-thumb" src="https://img.youtube.com/vi/${escapeHtml(clip.key)}/hqdefault.jpg" alt="${escapeHtml(clip.name)}" loading="lazy" />
+            <span class="trailer-play-icon" aria-hidden="true">▶</span>
+          </div>
+          <div class="trailer-meta">
+            <div class="trailer-name">${escapeHtml(clip.name)}</div>
+            <div class="trailer-type">${escapeHtml(clip.type)}</div>
+          </div>
+        `;
+        b.querySelector('.trailer-thumb').onerror = (ev) => {
+          ev.target.onerror = null;
+          ev.target.src = cfg.getSVGPlaceholder(clip.name);
+        };
+        b.addEventListener('click', () => {
+          loadStreamFrame(`https://www.youtube.com/embed/${encodeURIComponent(clip.key)}?autoplay=1&rel=0`);
+          state.currentStreamUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(clip.key)}`;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        row.appendChild(b);
+      });
+    }
+
+    if (details.cast && details.cast.length) {
+      const sec = qs('detail-cast-section');
+      sec.classList.remove('hidden');
+      sec.innerHTML = `<h3 class="detail-section-title">✨ Top Cast &amp; Crew</h3><div class="h-scroller"></div>`;
+      const row = sec.querySelector('.h-scroller');
+      details.cast.forEach((actor) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cast-card focusable';
+        b.innerHTML = `
+          <img class="cast-avatar" src="${actor.profile}" alt="${escapeHtml(actor.name)}" loading="lazy" />
+          <span class="cast-name">${escapeHtml(actor.name)}</span>
+          <span class="cast-role">${escapeHtml(actor.character)}</span>
+        `;
+        b.querySelector('.cast-avatar').onerror = (ev) => {
+          ev.target.onerror = null;
+          ev.target.src = cfg.getSVGPlaceholder(actor.name);
+        };
+        b.addEventListener('click', () => handleActorSearch(actor.name));
+        row.appendChild(b);
+      });
+    }
+
+    if (details.collection && details.collection.parts && details.collection.parts.length > 1) {
+      renderRailCardSection('detail-collection-section', `📚 ${escapeHtml(details.collection.name)}`, details.collection.parts, details.id);
+    }
+  }
+
+  function renderRailCardSection(sectionId, heading, items, currentId = null) {
     const sec = qs(sectionId);
     if (!sec) return;
     if (!items || !items.length) {
@@ -770,172 +1040,329 @@
       return;
     }
     sec.classList.remove('hidden');
-    sec.innerHTML = `<h3 class="detail-section-title">${heading}</h3><div class="detail-scroller"></div>`;
-    const scroller = sec.querySelector('.detail-scroller');
+    sec.innerHTML = `<h3 class="detail-section-title">${heading}</h3><div class="h-scroller"></div>`;
+    const row = sec.querySelector('.h-scroller');
     items.forEach((it) => {
-      const card = createCard(it);
-      if (currentId !== null && String(it.id) === String(currentId)) {
-        const badge = document.createElement('div');
-        badge.className = 'card-now-playing';
-        badge.textContent = 'Now Playing';
-        card.appendChild(badge);
-      }
-      scroller.appendChild(card);
+      row.appendChild(createMediaCard(it, {
+        nowPlaying: currentId !== null && String(it.id) === String(currentId),
+      }));
     });
   }
 
-  function resetDetailSections() {
-    ['detail-trailers-section', 'detail-cast-section', 'detail-collection-section', 'detail-recommended-section', 'detail-similar-section']
-      .forEach((id) => {
-        const el = qs(id);
-        if (el) {
-          el.innerHTML = '';
-          el.classList.add('hidden');
-        }
-      });
-    const rel = qs('detail-related-section');
-    if (rel) {
-      rel.classList.remove('hidden');
-      rel.innerHTML = '<div class="detail-loading">Loading related titles, cast &amp; trailers...</div>';
-    }
-  }
+  async function openDetails(item) {
+    const reqId = ++state.detailsReqId;
+    const type = item.mediaType === 'tv' ? 'tv' : 'movie';
+    const history = getHistory();
+    const savedProgress = history[item.id] && history[item.id].type === 'tv' ? history[item.id] : null;
 
-  async function openModal(item) {
-    const reqId = ++state.modalRequestId;
-    state.currentItem = { ...item };
-    state.currentSeason = 1;
-    state.currentEpisode = 1;
+    state.currentPlaying = {
+      ...item,
+      mediaType: type,
+      season: savedProgress ? (savedProgress.lastSeason || 1) : 1,
+      episode: savedProgress ? (savedProgress.lastEpisode || 1) : 1,
+    };
 
-    renderDetailHeader(item);
-    resetDetailSections();
-    updateModalWatchlistBtn();
-    renderServerList();
-    renderLangList();
+    qs('suggestions').classList.add('hidden');
+    qs('home-view').classList.add('hidden');
+    qs('hotstar-main-tabs').classList.add('hidden');
+    qs('category-pills-bar').classList.add('hidden');
+    qs('details-view').classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'instant' });
 
-    const modal = qs('player-modal');
-    modal.classList.remove('hidden');
-    modal.scrollTop = 0;
-    qs('modal-fullscreen-btn').focus();
-    loadPlayerFrame();
+    const bgEl = qs('details-backdrop');
+    if (bgEl) bgEl.style.backgroundImage = item.backdrop ? `url('${item.backdrop}')` : '';
 
-    let details = null;
-    if (typeof cfg.fetchMediaDetails === 'function') {
-      try {
-        details = await cfg.fetchMediaDetails(item);
-      } catch (e) {
-        details = null;
-      }
-    }
-    if (reqId !== state.modalRequestId) return;
+    const initialUrl = cfg.getStreamUrl(state.currentPlaying, state.currentServer, state.currentPlaying.season, state.currentPlaying.episode);
+    const refPolicy = state.currentServer === 'embedwave' ? 'no-referrer' : 'no-referrer-when-downgrade';
 
-    if (details) {
-      state.currentItem = {
-        ...state.currentItem,
+    qs('player-dynamic-card').innerHTML = `
+      <div id="player-wrapper" class="player-wrapper">
+        <iframe id="streaming-player" src="${initialUrl}" allow="autoplay *; fullscreen *; picture-in-picture *; encrypted-media *" allowfullscreen referrerpolicy="${refPolicy}"></iframe>
+        <button id="fs-exit-floating-btn" type="button" class="fs-exit-btn focusable" onclick="App.toggleFullScreen()">✕ Exit Fullscreen</button>
+        <div id="player-loading" class="player-loading">Loading stream...</div>
+      </div>
+      <div class="player-controls-panel">
+        <div id="server-clusters-wrap"></div>
+        <div class="player-action-banner">
+          <div class="player-action-copy">
+            <span>Active Cluster Node</span>
+            <h4>Switch mirrors instantly if buffering or failing</h4>
+          </div>
+          <div class="player-action-btns">
+            <button type="button" class="btn-secondary focusable" onclick="App.reloadPlayerFrame()">↻ Refresh Player</button>
+            <button type="button" class="btn-yellow focusable" onclick="App.toggleFullScreen()">⛶ Full Screen</button>
+            <button type="button" class="btn-danger focusable" onclick="App.openInNewTab()">↗ Direct Link</button>
+          </div>
+        </div>
+        <div id="tv-episode-panel" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="episode-controls-row">
+            <select id="season-select" class="select-dark focusable" aria-label="Season"></select>
+            <div class="ep-nav-group">
+              <button id="ep-prev-btn" type="button" class="ep-arrow-btn focusable" aria-label="Previous episode">‹</button>
+              <select id="episode-select" class="select-dark focusable" aria-label="Episode"><option>Loading episodes...</option></select>
+              <button id="ep-next-btn" type="button" class="ep-arrow-btn focusable" aria-label="Next episode">›</button>
+            </div>
+          </div>
+          <div id="ep-pills-row" class="ep-pills-row"></div>
+        </div>
+      </div>
+    `;
+    state.currentStreamUrl = initialUrl;
+    renderServerButtons();
+
+    // Render immediate header from card data while full TMDB payload loads
+    renderDetailsMetadata({
+      ...state.currentPlaying,
+      votePercent: state.currentPlaying.rating ? Math.round(Number(state.currentPlaying.rating) * 10) : 0,
+      genres: [],
+      videos: [],
+      cast: [],
+    });
+
+    try {
+      const details = await cfg.fetchMediaDetails(state.currentPlaying);
+      if (reqId !== state.detailsReqId) return;
+
+      state.currentPlaying = {
+        ...state.currentPlaying,
         ...details,
+        season: state.currentPlaying.season,
+        episode: state.currentPlaying.episode,
       };
-      renderDetailHeader(state.currentItem);
-      updateModalWatchlistBtn();
-      renderTrailersSection(details.videos);
-      renderCastSection(details.cast);
-      if (details.collection && details.collection.parts && details.collection.parts.length > 1) {
-        renderCardSection('detail-collection-section', `📚 ${escapeHtml(details.collection.name)}`, details.collection.parts, details.id);
-      }
-    }
+      if (bgEl && details.backdrop) bgEl.style.backgroundImage = `url('${details.backdrop}')`;
+      renderDetailsMetadata(details);
 
-    await renderEpisodeControls(state.currentItem, details);
-    if (reqId !== state.modalRequestId) return;
-
-    if (details && typeof cfg.fetchRelatedSections === 'function') {
-      try {
-        const rel = await cfg.fetchRelatedSections(details);
-        if (reqId !== state.modalRequestId) return;
-        renderCardSection('detail-related-section', '🔗 Related Titles &amp; Universe', rel.relatedUniverse);
-        renderCardSection('detail-recommended-section', '🎯 Recommended For You', rel.recommended);
-        renderCardSection('detail-similar-section', '✨ More Like This', rel.similar);
-      } catch (e) {
-        const relEl = qs('detail-related-section');
-        if (relEl) {
-          relEl.innerHTML = '';
-          relEl.classList.add('hidden');
+      if (type === 'tv') {
+        const tvPanel = qs('tv-episode-panel');
+        tvPanel.classList.remove('hidden');
+        const seasons = details.seasons && details.seasons.length ? details.seasons : [{ season_number: 1, episode_count: 10 }];
+        const seasonSelect = qs('season-select');
+        seasonSelect.innerHTML = seasons.map((s) => `<option value="${s.season_number}">Season ${s.season_number}</option>`).join('');
+        if (!seasons.some((s) => Number(s.season_number) === Number(state.currentPlaying.season))) {
+          state.currentPlaying.season = Number(seasons[0].season_number) || 1;
         }
+        seasonSelect.value = String(state.currentPlaying.season);
+        seasonSelect.onchange = () => {
+          state.currentPlaying.season = Number(seasonSelect.value) || 1;
+          state.currentPlaying.episode = 1;
+          renderSeasonEpisodes(details.id, state.currentPlaying.season, true);
+        };
+        qs('episode-select').onchange = (e) => playEpisode(state.currentPlaying.season, Number(e.target.value) || 1);
+        qs('ep-prev-btn').onclick = () => {
+          const cur = Number(state.currentPlaying.episode) || 1;
+          if (cur > 1) playEpisode(state.currentPlaying.season, cur - 1);
+        };
+        qs('ep-next-btn').onclick = () => {
+          const cur = Number(state.currentPlaying.episode) || 1;
+          const max = state.seasonEpisodes.length ? state.seasonEpisodes[state.seasonEpisodes.length - 1].episode_number : 100;
+          if (cur < max) playEpisode(state.currentPlaying.season, cur + 1);
+        };
+        await renderSeasonEpisodes(details.id, state.currentPlaying.season, false);
+        addToHistory(state.currentPlaying, state.currentPlaying.season, state.currentPlaying.episode);
+      } else {
+        addToHistory(state.currentPlaying, 0, 0);
       }
-    } else {
-      const relEl = qs('detail-related-section');
-      if (relEl) {
-        relEl.innerHTML = '';
-        relEl.classList.add('hidden');
-      }
+
+      const related = await cfg.fetchRelatedSections(details);
+      if (reqId !== state.detailsReqId) return;
+      renderRailCardSection('detail-related-section', '🔗 Related Titles &amp; Universe', related.relatedUniverse);
+      renderRailCardSection('detail-recommended-section', '🎯 Recommended For You', related.recommended);
+      renderRailCardSection('detail-similar-section', '✨ More Like This', related.similar);
+    } catch (e) {
+      const rel = qs('detail-related-section');
+      if (rel) rel.classList.add('hidden');
     }
   }
 
-  function closeModal() {
-    const stage = qs('player-stage');
-    state.isFullscreen = false;
-    if (stage) stage.classList.remove('is-fullscreen');
+  function reloadPlayerFrame() {
+    const p = qs('streaming-player');
+    if (p && p.src) {
+      p.src = p.src;
+      showToast('Stream refreshed!');
+    }
+  }
+
+  function toggleFullScreen() {
+    const wrapper = qs('player-wrapper');
+    if (!wrapper) return;
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    if (fsEl) {
+    if (state.isFullscreen || wrapper.classList.contains('pseudo-fullscreen') || fsEl) {
+      state.isFullscreen = false;
+      wrapper.classList.remove('pseudo-fullscreen');
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
-      if (exit) try { exit.call(document); } catch (e) {}
+      if (fsEl && exit) try { exit.call(document); } catch (e) {}
+      if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}
+      return;
     }
-    qs('player-modal').classList.add('hidden');
-    qs('player-iframe').src = 'about:blank';
-    const video = qs('player-video');
-    if (video) {
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
+    state.isFullscreen = true;
+    wrapper.classList.add('pseudo-fullscreen');
+    const req = wrapper.requestFullscreen || wrapper.webkitRequestFullscreen;
+    if (req) {
+      try {
+        const p = req.call(wrapper);
+        if (p && p.then) {
+          p.then(() => {
+            if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+          }).catch(() => {});
+        }
+      } catch (e) {}
     }
   }
 
+  function toggleTheaterMode() {
+    state.isTheater = !state.isTheater;
+    const wrap = qs('player-theater-wrapper');
+    const btn = qs('theater-btn');
+    if (wrap) wrap.classList.toggle('theater', state.isTheater);
+    if (btn) btn.querySelector('span').textContent = state.isTheater ? 'Default Layout' : 'Theater Layout';
+  }
+
+  function openInNewTab() {
+    if (state.currentStreamUrl) window.open(state.currentStreamUrl, '_blank', 'noopener,noreferrer');
+  }
+
+  function goBackUI() {
+    if (state.isFullscreen) toggleFullScreen();
+    const p = qs('streaming-player');
+    if (p) p.src = 'about:blank';
+    qs('player-dynamic-card').innerHTML = '';
+    qs('details-view').classList.add('hidden');
+    qs('home-view').classList.remove('hidden');
+    if (!state.gridMode || state.gridMode === 'section') {
+      qs('hotstar-main-tabs').classList.remove('hidden');
+      qs('category-pills-bar').classList.remove('hidden');
+    }
+    loadContinueWatching();
+    loadWatchlist();
+  }
+
+  function goHome(fullReset = true) {
+    if (!qs('details-view').classList.contains('hidden')) {
+      goBackUI();
+    }
+    if (fullReset) {
+      qs('search').value = '';
+      qs('clear-search').classList.add('hidden');
+      qs('suggestions').classList.add('hidden');
+      switchHotstarTab('home');
+    }
+  }
+
+  function showWatchlist() {
+    const list = getWatchlist();
+    if (!list.length) {
+      showToast('Your My List is empty! Open a title and tap + Add to List.');
+      return;
+    }
+    if (!qs('details-view').classList.contains('hidden')) goBackUI();
+    if (state.gridMode) exitSectionGrid();
+    setTimeout(() => {
+      const sec = qs('watchlist-section');
+      if (sec) {
+        sec.classList.remove('hidden');
+        sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 100);
+  }
+
+  // Settings Modal
+  function populateSettings() {
+    const srvSel = qs('settings-default-server');
+    if (srvSel) {
+      srvSel.innerHTML = cfg.servers
+        .map((s) => `<option value="${s.id}" ${s.id === state.currentServer ? 'selected' : ''}>${escapeHtml(s.label)}</option>`)
+        .join('');
+    }
+    const keyInput = qs('settings-tmdb-key');
+    if (keyInput) keyInput.value = localStorage.getItem('ow4a_custom_api_key') || '';
+    const updEl = qs('setting-update-status');
+    if (updEl) updEl.textContent = state.updateStatus;
+    changeTheme(state.theme);
+  }
+
+  function toggleSettingsModal() {
+    const modal = qs('settings-modal');
+    if (!modal) return;
+    const willOpen = modal.classList.contains('hidden');
+    if (willOpen) populateSettings();
+    modal.classList.toggle('hidden');
+  }
+
+  function saveAppSettings() {
+    const key = (qs('settings-tmdb-key').value || '').trim();
+    const srv = qs('settings-default-server').value;
+    localStorage.setItem('ow4a_custom_api_key', key);
+    if (srv) {
+      state.currentServer = srv;
+      localStorage.setItem('ow4a_default_server', srv);
+    }
+    toggleSettingsModal();
+    showToast('Settings saved successfully!');
+  }
+
+  // Remote / D-Pad / Hardware Back / Keyboard Navigation
   function handleBackNavigation() {
-    const stage = qs('player-stage');
-    if (state.isFullscreen || (stage && stage.classList.contains('is-fullscreen'))) {
-      toggleFullscreen();
+    const wrapper = qs('player-wrapper');
+    if (state.isFullscreen || (wrapper && wrapper.classList.contains('pseudo-fullscreen'))) {
+      toggleFullScreen();
       return 'HANDLED';
     }
-    if (!qs('player-modal').classList.contains('hidden')) {
-      closeModal();
+    const settingsModal = qs('settings-modal');
+    if (settingsModal && !settingsModal.classList.contains('hidden')) {
+      toggleSettingsModal();
       return 'HANDLED';
     }
-    if (state.tab !== 'home') {
-      navigate('home');
+    if (!qs('details-view').classList.contains('hidden')) {
+      goBackUI();
+      return 'HANDLED';
+    }
+    if (state.gridMode) {
+      exitSectionGrid();
+      return 'HANDLED';
+    }
+    if (state.activeTab !== 'home') {
+      switchHotstarTab('home');
       return 'HANDLED';
     }
     return 'EXIT';
   }
 
-  // Android TV D-Pad Spatial Navigation & Media Remote Keys
-  function setupDpadNavigation() {
+  function setupRemoteAndKeyboard() {
     document.addEventListener('fullscreenchange', () => {
-      const stage = qs('player-stage');
+      const wrapper = qs('player-wrapper');
       const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
       state.isFullscreen = active;
-      if (!active && stage) stage.classList.remove('is-fullscreen');
+      if (!active && wrapper) wrapper.classList.remove('pseudo-fullscreen');
     });
+
     document.addEventListener('keydown', (e) => {
-      const modalOpen = !qs('player-modal').classList.contains('hidden');
-      if ((e.key === 'f' || e.key === 'F') && modalOpen && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) {
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.key === 'Escape') document.activeElement.blur();
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'f' && !qs('details-view').classList.contains('hidden')) {
         e.preventDefault();
-        toggleFullscreen();
+        toggleFullScreen();
+        return;
+      }
+      if (e.key.toLowerCase() === 's' || e.key === '/') {
+        e.preventDefault();
+        focusSearch();
         return;
       }
       if (e.key === 'Escape' || e.key === 'Backspace') {
-        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
         if (handleBackNavigation() === 'HANDLED') {
           e.preventDefault();
           return;
         }
       }
 
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-      if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
-
-      const scope = modalOpen ? qs('player-modal') : qs('main-content');
-      const focusables = Array.from(document.querySelectorAll('.focusable')).filter((el) => {
-        if (el.offsetParent === null) return false;
-        if (modalOpen && !qs('player-modal').contains(el)) return false;
-        return true;
-      });
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || tag === 'SELECT') return;
+      const modalOpen = !qs('settings-modal').classList.contains('hidden');
+      const scope = modalOpen ? qs('settings-modal') : (!qs('details-view').classList.contains('hidden') ? qs('details-view') : document);
+      const focusables = Array.from(scope.querySelectorAll('.focusable')).filter((el) => el.offsetParent !== null);
       if (!focusables.length) return;
 
       const cur = document.activeElement && focusables.includes(document.activeElement) ? document.activeElement : focusables[0];
@@ -945,20 +1372,15 @@
 
       let best = null;
       let bestScore = Infinity;
-
       for (const el of focusables) {
         if (el === cur) continue;
         const r = el.getBoundingClientRect();
-        const ex = r.left + r.width / 2;
-        const ey = r.top + r.height / 2;
-        const dx = ex - cx;
-        const dy = ey - cy;
-
+        const dx = r.left + r.width / 2 - cx;
+        const dy = r.top + r.height / 2 - cy;
         if (e.key === 'ArrowRight' && dx <= 8) continue;
         if (e.key === 'ArrowLeft' && dx >= -8) continue;
         if (e.key === 'ArrowDown' && dy <= 8) continue;
         if (e.key === 'ArrowUp' && dy >= -8) continue;
-
         const primary = (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ? Math.abs(dx) : Math.abs(dy);
         const secondary = (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ? Math.abs(dy) : Math.abs(dx);
         const score = primary + secondary * 2.5;
@@ -967,7 +1389,6 @@
           best = el;
         }
       }
-
       if (best) {
         e.preventDefault();
         best.focus({ preventScroll: false });
@@ -976,53 +1397,49 @@
     });
   }
 
-  window.__capToggleFullscreen = toggleFullscreen;
+  // Capacitor MainActivity bridges
+  window.__capToggleFullscreen = toggleFullScreen;
   window.__capHandleBack = handleBackNavigation;
-  window.__capMediaKey = (keyCode) => {
-    const v = qs('player-video');
-    if (!v || v.classList.contains('hidden')) return;
-    if (keyCode === 85) { v.paused ? v.play() : v.pause(); }
-    else if (keyCode === 126) { v.play(); }
-    else if (keyCode === 127) { v.pause(); }
-    else if (keyCode === 90) { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); }
-    else if (keyCode === 89) { v.currentTime = Math.max(0, v.currentTime - 10); }
-  };
+  window.__capMediaKey = () => {};
 
   window.App = {
-    navigate,
-    closeModal,
-    toggleFullscreen,
-    openExternalPlayer: () => {
-      if (state.currentStreamUrl) window.open(state.currentStreamUrl, '_blank', 'noopener,noreferrer');
-    },
-    reloadHome: () => loadHomeRails(true),
+    dismissPreloader,
+    switchHotstarTab,
+    goHome,
+    goBackUI,
+    exitSectionGrid,
+    focusSearch,
+    clearSearch,
+    showWatchlist,
+    clearContinueWatching,
+    clearWatchlist,
+    toggleSettingsModal,
+    saveAppSettings,
+    changeTheme,
+    toggleTheaterMode,
+    toggleFullScreen,
+    reloadPlayerFrame,
+    openInNewTab,
     checkForUpdates,
-    dismissUpdateBanner: () => {
-      const b = qs('update-banner');
-      if (b) b.classList.add('hidden');
-    },
-    toggleModalWatchlist: () => toggleWatchlistItem(state.currentItem),
-    clearSearch: () => {
-      qs('search-input').value = '';
-      qs('search-results').innerHTML = '';
-    },
-    loadMoreGrid: () => {
-      state.gridPage += 1;
-      loadGrid(state.gridTab, false);
-    },
+    dismissUpdateBanner: () => qs('update-banner').classList.add('hidden'),
+    retryRail: (k, p) => loadRailSection(k, p),
   };
 
   document.addEventListener('DOMContentLoaded', () => {
-    initBranding();
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.addEventListener('click', () => navigate(btn.dataset.tab));
-    });
-    setupSearch();
-    setupDpadNavigation();
-    renderCategoryPills();
-    loadHomeRails().finally(hideSplash);
-    setTimeout(hideSplash, 1100);
+    changeTheme(state.theme);
+    initSearch();
+    setupRemoteAndKeyboard();
+    renderSubsectionChips('home', 'all');
+    loadContinueWatching();
+    loadWatchlist();
+    loadCuratedRails();
     startHeroRotation();
-    setTimeout(() => checkForUpdates(false), 1800);
+    setTimeout(dismissPreloader, 1800);
+    setTimeout(() => checkForUpdates(false), 2000);
+
+    window.addEventListener('scroll', () => {
+      const btn = qs('scrollTopBtn');
+      if (btn) btn.classList.toggle('hidden', window.scrollY <= 400);
+    }, { passive: true });
   });
 })();
