@@ -1,0 +1,11 @@
+{
+  "appId": "com.openworld4all.tv",
+  "appName": "Openworld4All TV",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "appId": "com.openworld4all.app",
+  "appName": "Openworld4All",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
