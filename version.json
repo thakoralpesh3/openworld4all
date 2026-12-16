@@ -1,8 +1,9 @@
 {
-  "version": "1.2.1",
-  "versionCode": 5,
+  "version": "1.2.2",
+  "versionCode": 6,
   "name": "Openworld4All",
   "sourceDomain": "openworld4all.gt.tc",
+  "releaseNotes": "In-app GitHub/CDN update checker + native APK download & touch scroll fixes",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
     "smartphone": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-smartphone.apk",

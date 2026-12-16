@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.1';
-  const APP_VERSION_CODE = 5;
+  const APP_VERSION = '1.2.2';
+  const APP_VERSION_CODE = 6;
 
   const state = {
     activeTab: 'home',
@@ -122,36 +122,103 @@
     return 0;
   }
 
+  function openExternalUrl(url) {
+    if (!url) return;
+    if (window.AndroidNative && typeof window.AndroidNative.openExternal === 'function') {
+      try {
+        window.AndroidNative.openExternal(url);
+        return;
+      } catch (e) {}
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function openUpdateDownload(e) {
+    if (e) e.preventDefault();
+    const fallback = `https://github.com/${cfg.githubRepo}/raw/main/Openworld4All-smartphone.apk`;
+    openExternalUrl(state.updateDownloadUrl || fallback);
+  }
+
+  function getUpdatePlatformKey() {
+    const ua = navigator.userAgent || '';
+    if (/Android/i.test(ua) && /TV|AFT|BRAVIA|MIBOX|Shield|GoogleTV/i.test(ua)) return 'android-tv';
+    if (/iPad|iPhone|iPod/.test(ua)) return 'ios';
+    return 'smartphone';
+  }
+
+  async function fetchUpdateManifest() {
+    const t = Date.now();
+    const manifestUrls = [
+      `https://raw.githubusercontent.com/${cfg.githubRepo}/main/version.json?t=${t}`,
+      `https://cdn.jsdelivr.net/gh/${cfg.githubRepo}@main/version.json?t=${t}`,
+    ];
+    for (const url of manifestUrls) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && (data.version || data.versionCode)) return data;
+        }
+      } catch (e) {}
+    }
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const relRes = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/releases/latest`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (relRes.ok) {
+        const rel = await relRes.json();
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const plat = getUpdatePlatformKey();
+        const apk = assets.find((a) => a && a.name && a.name.toLowerCase().includes(plat === 'android-tv' ? 'tv' : 'smartphone'));
+        return {
+          version: (rel.tag_name || '').replace(/^v/i, ''),
+          versionCode: 0,
+          releaseUrl: rel.html_url || `https://github.com/${cfg.githubRepo}/releases`,
+          downloads: { [plat]: (apk && apk.browser_download_url) || rel.html_url },
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function setUpdateBadge(hasUpdate) {
+    ['header-settings-btn', 'rail-btn-settings'].forEach((id) => {
+      const btn = qs(id);
+      if (btn) btn.classList.toggle('has-update', !!hasUpdate);
+    });
+  }
+
   async function checkForUpdates(manual = false) {
     const statusEl = qs('setting-update-status');
     const dlBtn = qs('setting-update-download');
-    if (manual && statusEl) statusEl.textContent = 'Checking for updates...';
-    try {
-      let latestVer = '';
-      let downloadUrl = '';
-      try {
-        const res = await fetch(`https://raw.githubusercontent.com/${cfg.githubRepo}/main/version.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          latestVer = data.version || '';
-          const dl = data.downloads || {};
-          downloadUrl = dl.smartphone || data.releaseUrl || `https://github.com/${cfg.githubRepo}`;
-        }
-      } catch (e) {}
-
-      if (!latestVer) {
-        const relRes = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/releases/latest`);
-        if (relRes.ok) {
-          const rel = await relRes.json();
-          latestVer = (rel.tag_name || '').replace(/^v/i, '');
-          downloadUrl = rel.html_url || `https://github.com/${cfg.githubRepo}/releases`;
-        }
+    const checkBtn = qs('check-update-btn');
+    if (manual) {
+      if (statusEl) statusEl.textContent = `Checking for updates (installed v${APP_VERSION})...`;
+      if (checkBtn) {
+        checkBtn.disabled = true;
+        checkBtn.textContent = 'Checking...';
       }
+    }
+    try {
+      const data = await fetchUpdateManifest();
+      if (!data || (!data.version && !data.versionCode)) throw new Error('Manifest unavailable');
 
-      if (!latestVer) throw new Error('Manifest unavailable');
-      if (compareVersions(latestVer, APP_VERSION) > 0) {
-        state.updateStatus = `Update available: v${latestVer} (current v${APP_VERSION})`;
+      const latestVer = String(data.version || APP_VERSION).replace(/^v/i, '');
+      const latestCode = Number(data.versionCode) || 0;
+      const dl = data.downloads || {};
+      const plat = getUpdatePlatformKey();
+      const downloadUrl = dl[plat] || dl.smartphone || data.releaseUrl || `https://github.com/${cfg.githubRepo}`;
+      const isNewer = compareVersions(latestVer, APP_VERSION) > 0 || latestCode > APP_VERSION_CODE;
+
+      if (isNewer) {
+        const notes = data.releaseNotes ? ` • ${data.releaseNotes}` : '';
+        state.updateStatus = `Update available: v${latestVer} (installed v${APP_VERSION})${notes}`;
         state.updateDownloadUrl = downloadUrl;
+        setUpdateBadge(true);
         const banner = qs('update-banner');
         const txt = qs('update-banner-text');
         const link = qs('update-download-link');
@@ -162,13 +229,24 @@
           dlBtn.href = downloadUrl;
           dlBtn.classList.remove('hidden');
         }
+        showToast(`New update v${latestVer} available!`);
       } else {
-        state.updateStatus = `Up to date (v${APP_VERSION})`;
+        state.updateStatus = `Up to date (v${APP_VERSION} • Build ${APP_VERSION_CODE})`;
+        state.updateDownloadUrl = '';
+        setUpdateBadge(false);
         if (dlBtn) dlBtn.classList.add('hidden');
         if (manual) showToast(`You are on the latest version (v${APP_VERSION})`);
       }
     } catch (e) {
-      state.updateStatus = manual ? `Update check unavailable offline (v${APP_VERSION})` : `Running v${APP_VERSION}`;
+      state.updateStatus = manual
+        ? `Update check unavailable offline (v${APP_VERSION})`
+        : `Running v${APP_VERSION} (Build ${APP_VERSION_CODE})`;
+      if (manual) showToast('Could not reach update server');
+    } finally {
+      if (checkBtn) {
+        checkBtn.disabled = false;
+        checkBtn.textContent = 'Check for Updates';
+      }
     }
     if (statusEl) statusEl.textContent = state.updateStatus;
   }
@@ -1229,7 +1307,7 @@
   }
 
   function openInNewTab() {
-    if (state.currentStreamUrl) window.open(state.currentStreamUrl, '_blank', 'noopener,noreferrer');
+    if (state.currentStreamUrl) openExternalUrl(state.currentStreamUrl);
   }
 
   function goBackUI() {
@@ -1433,6 +1511,7 @@
     reloadPlayerFrame,
     openInNewTab,
     checkForUpdates,
+    openUpdateDownload,
     dismissUpdateBanner: () => qs('update-banner').classList.add('hidden'),
     retryRail: (k, p) => loadRailSection(k, p),
   };

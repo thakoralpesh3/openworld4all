@@ -115,7 +115,7 @@
                 <svg class="icon-sm text-brand-yellow" viewBox="0 0 24 24" fill="currentColor"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
                 <span>My List</span>
               </button>
-              <button type="button" class="btn-header-icon focusable" onclick="App.toggleSettingsModal()" aria-label="App Settings">
+              <button id="header-settings-btn" type="button" class="btn-header-icon focusable" onclick="App.toggleSettingsModal()" aria-label="App Settings">
                 <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
               </button>
             </div>
@@ -151,7 +151,7 @@
       <div id="update-banner" class="update-banner hidden" role="region" aria-label="App Update">
         <span id="update-banner-text">New version available</span>
         <div class="update-banner-actions">
-          <a id="update-download-link" class="btn-primary focusable" target="_blank" rel="noopener noreferrer" href="#">Update Now</a>
+          <a id="update-download-link" class="btn-primary focusable" target="_blank" rel="noopener noreferrer" href="#" onclick="App.openUpdateDownload(event)">Update Now</a>
           <button id="update-dismiss-btn" type="button" class="btn-secondary focusable" onclick="App.dismissUpdateBanner()">Later</button>
         </div>
       </div>
@@ -249,7 +249,7 @@
 
       <footer class="app-footer">
         <p><strong>Openworld4all</strong> • Hybrid Cinema Premium</p>
-        <p id="footer-version">v1.2.1 • Source: openworld4all.gt.tc</p>
+        <p id="footer-version">v1.2.2 • Source: openworld4all.gt.tc</p>
       </footer>
     </div>
   </div>
@@ -294,7 +294,7 @@
           <p id="setting-update-status" class="setting-hint">Checking...</p>
           <div class="setting-row-actions">
             <button id="check-update-btn" type="button" class="btn-secondary focusable" onclick="App.checkForUpdates(true)">Check for Updates</button>
-            <a id="setting-update-download" class="btn-primary focusable hidden" target="_blank" rel="noopener noreferrer" href="#">Download Update</a>
+            <a id="setting-update-download" class="btn-primary focusable hidden" target="_blank" rel="noopener noreferrer" href="#" onclick="App.openUpdateDownload(event)">Download Update</a>
           </div>
         </div>
 

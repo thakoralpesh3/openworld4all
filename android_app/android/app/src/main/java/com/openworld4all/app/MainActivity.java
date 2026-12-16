@@ -1,12 +1,16 @@
 package com.openworld4all.app;
 
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,6 +25,26 @@ public class MainActivity extends BridgeActivity {
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
     private int originalSystemUiVisibility;
+
+    private void openExternalUrl(String url) {
+        if (url == null) return;
+        String trimmed = url.trim();
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return;
+        runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+            } catch (Exception ignored) {}
+        });
+    }
+
+    public class NativeExternalBridge {
+        @JavascriptInterface
+        public void openExternal(String url) {
+            openExternalUrl(url);
+        }
+    }
 
     private void applyDarkSystemBars() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
@@ -54,6 +78,13 @@ public class MainActivity extends BridgeActivity {
             wv.setFocusable(true);
             wv.setFocusableInTouchMode(true);
             wv.requestFocus();
+            wv.addJavascriptInterface(new NativeExternalBridge(), "AndroidNative");
+            wv.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+                    openExternalUrl(url);
+                }
+            });
 
             wv.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                 @Override

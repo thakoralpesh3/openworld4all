@@ -376,6 +376,7 @@ input, textarea, select {
   cursor: pointer;
 }
 .btn-header-icon {
+  position: relative;
   width: 48px;
   height: 48px;
   border-radius: 999px;
@@ -386,6 +387,19 @@ input, textarea, select {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+.has-update { position: relative; }
+.has-update::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #ff4d6d;
+  border: 2px solid #050505;
+  box-shadow: 0 0 8px rgba(255, 77, 109, 0.8);
 }
 
 /* Search & Live Suggestions */

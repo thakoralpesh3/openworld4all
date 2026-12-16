@@ -158,10 +158,13 @@ jobs:
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05b | tee test-reports/phone/screen_05b.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 2
-            # Open Settings modal via bottom nav -> verify 4 themes, default server, TMDB key, auto-update check & modal scroll
+            # Open Settings modal via bottom nav -> verify 4 themes, default server, TMDB key, manual Check for Updates & modal scroll
             adb shell input tap 985 2256
             sleep 2
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt
+            adb shell input tap 291 1633
+            sleep 3
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06c | tee test-reports/phone/screen_06c.txt
             adb shell input swipe 540 1600 540 900 350
             sleep 1
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06b | tee test-reports/phone/screen_06b.txt
