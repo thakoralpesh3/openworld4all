@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.2';
-  const APP_VERSION_CODE = 6;
+  const APP_VERSION = '1.2.3';
+  const APP_VERSION_CODE = 7;
 
   const state = {
     activeTab: 'home',
@@ -140,6 +140,12 @@
   }
 
   function getUpdatePlatformKey() {
+    if (window.AndroidNative && typeof window.AndroidNative.getAppPlatform === 'function') {
+      try {
+        const p = String(window.AndroidNative.getAppPlatform() || '').trim();
+        if (p) return p;
+      } catch (e) {}
+    }
     const ua = navigator.userAgent || '';
     if (/Android/i.test(ua) && /TV|AFT|BRAVIA|MIBOX|Shield|GoogleTV/i.test(ua)) return 'android-tv';
     if (/iPad|iPhone|iPod/.test(ua)) return 'ios';

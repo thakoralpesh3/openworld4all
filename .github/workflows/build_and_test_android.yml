@@ -191,6 +191,13 @@ jobs:
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 03 | tee test-reports/tv/screen_03.txt
+            # Open Settings on Android TV APK and run live Check for Updates
+            adb shell input tap 985 2256
+            sleep 2
+            adb shell input tap 291 1633
+            sleep 3
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 04 | tee test-reports/tv/screen_04.txt
+            adb shell input keyevent KEYCODE_BACK
             adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/tv/logcat_errors.txt || true
 
       - uses: actions/upload-artifact@v4

@@ -44,6 +44,11 @@ public class MainActivity extends BridgeActivity {
         public void openExternal(String url) {
             openExternalUrl(url);
         }
+
+        @JavascriptInterface
+        public String getAppPlatform() {
+            return "android-tv";
+        }
     }
 
     private void applyDarkSystemBars() {

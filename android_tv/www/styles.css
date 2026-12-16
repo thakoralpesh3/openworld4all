@@ -1491,15 +1491,18 @@ input, textarea, select {
   box-shadow: 0 0 20px var(--neon-glow);
 }
 
+@media (max-width: 767px), (max-height: 520px) {
+  .glass-header {
+    position: relative;
+    top: auto;
+  }
+}
+
 /* Smartphone Responsive Layout (< 768px) */
 @media (max-width: 767px) {
   body.keyboard-open .nav-rail { display: none !important; }
   body.keyboard-open .main-wrap { padding-bottom: 16px; }
   .desktop-only { display: none !important; }
-  .glass-header {
-    position: relative;
-    top: auto;
-  }
   .player-wrapper {
     max-height: 44vh;
   }
