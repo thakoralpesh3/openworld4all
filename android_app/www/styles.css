@@ -42,17 +42,25 @@ body.theme-stealth {
 }
 
 html {
-  scroll-behavior: smooth;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
   -webkit-text-size-adjust: 100%;
 }
 
 body {
+  width: 100%;
+  max-width: 100%;
   background-color: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif;
   overflow-x: clip;
-  min-height: 100vh;
-  overscroll-behavior-y: contain;
+  overflow-y: visible;
+  min-height: 100%;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -235,7 +243,9 @@ input, textarea, select {
 /* App Shell & JioHotstar Left Nav Rail */
 .app-shell {
   display: flex;
+  width: 100%;
   min-height: 100vh;
+  touch-action: pan-x pan-y;
 }
 .nav-rail {
   position: fixed;
@@ -308,6 +318,7 @@ input, textarea, select {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  touch-action: pan-x pan-y;
 }
 
 /* Sticky Glass Header */
@@ -429,6 +440,9 @@ input, textarea, select {
   border-radius: 18px;
   max-height: 360px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   z-index: 2000;
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.85);
 }
@@ -460,6 +474,9 @@ input, textarea, select {
   justify-content: flex-start;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
@@ -487,6 +504,9 @@ input, textarea, select {
   align-items: center;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-bottom: 2px;
 }
@@ -603,6 +623,11 @@ input, textarea, select {
 }
 
 /* Hero Slider */
+.home-view {
+  width: 100%;
+  overflow-x: hidden;
+  touch-action: pan-x pan-y;
+}
 .hero-slider-container {
   position: relative;
   width: 100%;
@@ -610,11 +635,12 @@ input, textarea, select {
   min-height: 360px;
   max-height: 560px;
   overflow: hidden;
+  touch-action: pan-x pan-y;
   background: #000;
   border-bottom-left-radius: 26px;
   border-bottom-right-radius: 26px;
 }
-.hero-slider { position: relative; width: 100%; height: 100%; }
+.hero-slider { position: relative; width: 100%; height: 100%; touch-action: pan-x pan-y; }
 .hero-slide {
   position: absolute;
   inset: 0;
@@ -625,6 +651,7 @@ input, textarea, select {
   transition: opacity 0.5s ease, visibility 0.5s ease;
   z-index: 0;
   pointer-events: none;
+  touch-action: pan-x pan-y;
 }
 .hero-slide.active { opacity: 1; visibility: visible; z-index: 10; pointer-events: auto; }
 .hero-slide::after {
@@ -779,7 +806,9 @@ input, textarea, select {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 6px 2px 12px;
-  scroll-behavior: smooth;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .h-scroller::-webkit-scrollbar { display: none; }
@@ -801,10 +830,12 @@ input, textarea, select {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.media-card:hover {
-  transform: scale(1.03);
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 16px var(--neon-glow);
+@media (hover: hover) {
+  .media-card:hover {
+    transform: scale(1.03);
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 16px var(--neon-glow);
+  }
 }
 .media-card-img-wrap {
   position: relative;
@@ -979,6 +1010,9 @@ input, textarea, select {
 /* Full Details & Player View */
 .details-view {
   position: relative;
+  width: 100%;
+  overflow-x: hidden;
+  touch-action: pan-x pan-y;
   min-height: 100vh;
   padding-bottom: 40px;
 }
@@ -1179,6 +1213,9 @@ input, textarea, select {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-bottom: 4px;
 }
@@ -1334,6 +1371,9 @@ input, textarea, select {
   max-width: 460px;
   max-height: 90vh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -1442,6 +1482,13 @@ input, textarea, select {
   body.keyboard-open .nav-rail { display: none !important; }
   body.keyboard-open .main-wrap { padding-bottom: 16px; }
   .desktop-only { display: none !important; }
+  .glass-header {
+    position: relative;
+    top: auto;
+  }
+  .player-wrapper {
+    max-height: 44vh;
+  }
   .nav-rail {
     top: auto;
     left: 0;

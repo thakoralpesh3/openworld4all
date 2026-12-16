@@ -46,6 +46,11 @@ public class MainActivity extends BridgeActivity {
             ws.setJavaScriptEnabled(true);
             ws.setSupportMultipleWindows(false);
             ws.setJavaScriptCanOpenWindowsAutomatically(false);
+            wv.setVerticalScrollBarEnabled(true);
+            wv.setHorizontalScrollBarEnabled(false);
+            wv.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+            wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            wv.setNestedScrollingEnabled(true);
             wv.setFocusable(true);
             wv.setFocusableInTouchMode(true);
             wv.requestFocus();

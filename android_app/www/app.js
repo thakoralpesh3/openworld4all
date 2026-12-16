@@ -2,12 +2,13 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.0';
-  const APP_VERSION_CODE = 4;
+  const APP_VERSION = '1.2.1';
+  const APP_VERSION_CODE = 5;
 
   const state = {
     activeTab: 'home',
     activeChip: 'all',
+    homeScrollY: 0,
     heroItems: [],
     heroIndex: 0,
     heroTimer: null,
@@ -80,6 +81,7 @@
   function dismissPreloader() {
     const el = qs('app-preloader');
     if (!el || el.classList.contains('done')) return;
+    el.style.pointerEvents = 'none';
     el.classList.add('done');
     setTimeout(() => {
       if (el.parentNode) el.parentNode.removeChild(el);
@@ -510,7 +512,7 @@
     loadContinueWatching();
     loadWatchlist();
     loadCuratedRails();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }
 
   // 29 Website Curated Shelves + Per-Rail Pagination
@@ -624,7 +626,7 @@
     qs('home-title').textContent = `${sec.icon} ${sec.title}`;
 
     renderSubsectionChips(state.activeTab, key);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
     loadGridPage();
   }
 
@@ -639,7 +641,7 @@
     renderHeroSlider();
     loadContinueWatching();
     loadWatchlist();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }
 
   function renderPagination(page, total) {
@@ -791,7 +793,7 @@
     qs('grid-view-container').classList.remove('hidden');
     qs('home-title').textContent = `Search: "${q}"`;
 
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
     loadGridPage();
   }
 
@@ -1067,12 +1069,16 @@
       episode: savedProgress ? (savedProgress.lastEpisode || 1) : 1,
     };
 
+    if (qs('details-view').classList.contains('hidden')) {
+      state.homeScrollY = window.scrollY || 0;
+    }
+
     qs('suggestions').classList.add('hidden');
     qs('home-view').classList.add('hidden');
     qs('hotstar-main-tabs').classList.add('hidden');
     qs('category-pills-bar').classList.add('hidden');
     qs('details-view').classList.remove('hidden');
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
 
     const bgEl = qs('details-backdrop');
     if (bgEl) bgEl.style.backgroundImage = item.backdrop ? `url('${item.backdrop}')` : '';
@@ -1239,6 +1245,7 @@
     }
     loadContinueWatching();
     loadWatchlist();
+    window.scrollTo(0, state.homeScrollY || 0);
   }
 
   function goHome(fullReset = true) {
