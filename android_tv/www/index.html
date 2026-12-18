@@ -9,6 +9,46 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="theme-quartz">
+  <!-- Government-Compliance 18+ Startup Age Verification Gate -->
+  <div id="age-gate-modal" class="age-gate-modal hidden" role="dialog" aria-modal="true" aria-label="18+ Age Verification">
+    <div class="age-gate-card">
+      <div class="age-gate-brand">
+        <svg width="46" height="46" viewBox="0 0 54 54" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="ageLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--brand-primary)" />
+              <stop offset="100%" stop-color="var(--brand-secondary)" />
+            </linearGradient>
+          </defs>
+          <g transform="translate(2, 2)">
+            <circle cx="25" cy="25" r="22" fill="none" stroke="#222" stroke-width="2" />
+            <ellipse cx="25" cy="25" rx="24" ry="10" fill="none" stroke="url(#ageLogoGrad)" stroke-width="3" transform="rotate(-30 25 25)" />
+            <ellipse cx="25" cy="25" rx="10" ry="24" fill="none" stroke="url(#ageLogoGrad)" stroke-width="3" transform="rotate(-30 25 25)" />
+            <polygon points="20,16 20,34 34,25" fill="#ffffff" />
+          </g>
+        </svg>
+        <div>
+          <span class="age-gate-badge">18+ GOVERNMENT ADVISORY</span>
+          <h2 class="age-gate-title">Openworld<span>4All</span> Age Verification</h2>
+        </div>
+      </div>
+
+      <p class="age-gate-copy">
+        In accordance with applicable government digital content regulations, this app provides access to external catalogs and third-party streams that may contain mature (18+) themes or unrated content. You must confirm your age before launching the app.
+      </p>
+
+      <label for="age-gate-checkbox" class="age-gate-check-row focusable" tabindex="0">
+        <input id="age-gate-checkbox" type="checkbox" class="age-gate-checkbox" aria-label="I confirm I am 18 years or older" />
+        <span>I confirm that I am <strong>18 years of age or older</strong> and agree to proceed under applicable government guidelines.</span>
+      </label>
+
+      <div class="age-gate-actions">
+        <button id="age-gate-enter-btn" type="button" class="btn-primary focusable" disabled onclick="App.acceptAgeGate()">Confirm 18+ &amp; Launch App</button>
+        <button id="age-gate-exit-btn" type="button" class="btn-secondary focusable" onclick="App.declineAgeGate()">Exit</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Top Live Fetch Progress Bar -->
   <div id="top-progress-bar" aria-hidden="true"></div>
 
@@ -249,7 +289,7 @@
 
       <footer class="app-footer">
         <p><strong>Openworld4all</strong> • Hybrid Cinema Premium</p>
-        <p id="footer-version">v1.2.3 • Source: openworld4all.gt.tc</p>
+        <p id="footer-version">v1.2.4 • Source: openworld4all.gt.tc</p>
       </footer>
     </div>
   </div>

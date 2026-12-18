@@ -1,9 +1,9 @@
 {
-  "version": "1.2.3",
-  "versionCode": 7,
+  "version": "1.2.4",
+  "versionCode": 8,
   "name": "Openworld4All",
   "sourceDomain": "openworld4all.gt.tc",
-  "releaseNotes": "In-app GitHub/CDN update checker + native APK download & touch scroll fixes",
+  "releaseNotes": "18+ government compliance gate, VidZee HD default server, consistent APK signing & localStorage upgrade preservation",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
     "smartphone": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-smartphone.apk",

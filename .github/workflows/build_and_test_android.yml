@@ -42,6 +42,16 @@ jobs:
           }
           EOF
 
+      - name: Decode Persistent Android Signing Keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/openworld4all-release.p12"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/openworld4all-release.p12" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "ANDROID_STORE_PASS=${{ secrets.ANDROID_STORE_PASS }}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASS=${{ secrets.ANDROID_KEY_PASS }}" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Smartphone APK
         working-directory: android_app
         run: |
@@ -49,7 +59,7 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Build Android TV APK
         working-directory: android_tv
@@ -58,14 +68,16 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Collect APKs
+      - name: Collect Signed APKs & Verify Signing Certificate
         run: |
           mkdir -p out-apks
-          cp android_app/android/app/build/outputs/apk/debug/app-debug.apk "out-apks/Openworld4All-smartphone.apk"
-          cp android_tv/android/app/build/outputs/apk/debug/app-debug.apk "out-apks/Openworld4All-android-tv.apk"
+          cp android_app/android/app/build/outputs/apk/release/app-release.apk "out-apks/Openworld4All-smartphone.apk"
+          cp android_tv/android/app/build/outputs/apk/release/app-release.apk "out-apks/Openworld4All-android-tv.apk"
           ls -lh out-apks/
+          keytool -printcert -jarfile "out-apks/Openworld4All-smartphone.apk" | grep -E "Owner:|SHA256:"
+          keytool -printcert -jarfile "out-apks/Openworld4All-android-tv.apk" | grep -E "Owner:|SHA256:"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -118,7 +130,20 @@ jobs:
             adb install -r -g "apks/Openworld4All-smartphone.apk"
             adb logcat -c
             adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
-            sleep 16
+            sleep 6
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_age_gate | tee test-reports/phone/screen_00_age_gate.txt
+            # Confirm 18+ compliance checkbox and tap Confirm 18+ & Launch App
+            read -r CB_X CB_Y ENTER_X ENTER_Y < <(python3 -c '
+            import re, sys
+            txt = open("test-reports/phone/screen_00_age_gate.txt").read()
+            cb = re.search(r"18 years or older.*?centre=\((\d+),(\d+)\)", txt) or re.search(r"checkbox.*?centre=\((\d+),(\d+)\)", txt, re.I)
+            btn = re.search(r"Confirm 18\+.*?centre=\((\d+),(\d+)\)", txt)
+            print(cb.group(1), cb.group(2), btn.group(1), btn.group(2))
+            ')
+            adb shell input tap "$CB_X" "$CB_Y"
+            sleep 1
+            adb shell input tap "$ENTER_X" "$ENTER_Y"
+            sleep 12
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01 | tee test-reports/phone/screen_01.txt
             # Test Home vertical touch scroll (starting on hero/body) and card-shelf touch scroll
             adb shell input swipe 540 1650 540 450 350
@@ -132,7 +157,7 @@ jobs:
             sleep 1
             adb shell input tap 95 2256
             sleep 3
-            # Open Hero Details Page ("Watch Now") and verify player, 17 server clusters, metadata, trailers, cast, collection & related sections
+            # Open Hero Details Page ("Watch Now") and verify VidZee HD default player, 17 server clusters, metadata, trailers, cast, collection & related sections
             adb shell input tap 210 1577
             sleep 6
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt
@@ -147,6 +172,13 @@ jobs:
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04b | tee test-reports/phone/screen_04b.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 2
+            # Verify in-place APK reinstall/upgrade WITHOUT uninstalling AND localStorage persistence
+            adb shell am force-stop "com.openworld4all.app"
+            adb install -r "apks/Openworld4All-smartphone.apk"
+            adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
+            sleep 8
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01d_upgrade | tee test-reports/phone/screen_01d_upgrade.txt
+            grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt
             # Open TV Shows tab via bottom nav -> Watch Now -> verify seasons, real episode names & TV details scroll
             adb shell input tap 452 2256
             sleep 5
@@ -158,7 +190,7 @@ jobs:
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05b | tee test-reports/phone/screen_05b.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 2
-            # Open Settings modal via bottom nav -> verify 4 themes, default server, TMDB key, manual Check for Updates & modal scroll
+            # Open Settings modal via bottom nav -> verify 4 themes, VidZee HD default server, TMDB key, manual Check for Updates & modal scroll
             adb shell input tap 985 2256
             sleep 2
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt
@@ -179,14 +211,22 @@ jobs:
             adb install -r -g "apks/Openworld4All-android-tv.apk"
             adb logcat -c
             adb shell monkey -p "com.openworld4all.tv" -c android.intent.category.LAUNCHER 1
+            sleep 6
+            python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_age_gate | tee test-reports/tv/screen_00_age_gate.txt
+            read -r TV_CB_X TV_CB_Y TV_ENTER_X TV_ENTER_Y < <(python3 -c '
+            import re
+            txt = open("test-reports/tv/screen_00_age_gate.txt").read()
+            cb = re.search(r"18 years or older.*?centre=\((\d+),(\d+)\)", txt) or re.search(r"checkbox.*?centre=\((\d+),(\d+)\)", txt, re.I)
+            btn = re.search(r"Confirm 18\+.*?centre=\((\d+),(\d+)\)", txt)
+            print(cb.group(1), cb.group(2), btn.group(1), btn.group(2))
+            ')
+            adb shell input tap "$TV_CB_X" "$TV_CB_Y"
+            sleep 1
+            adb shell input tap "$TV_ENTER_X" "$TV_ENTER_Y"
             sleep 12
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 01 | tee test-reports/tv/screen_01.txt
-            adb shell input keyevent KEYCODE_DPAD_DOWN
-            sleep 1
-            adb shell input keyevent KEYCODE_DPAD_RIGHT
-            sleep 1
-            adb shell input keyevent KEYCODE_DPAD_CENTER
-            sleep 3
+            adb shell input tap 210 1190
+            sleep 5
             python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02 | tee test-reports/tv/screen_02.txt
             adb shell input keyevent KEYCODE_BACK
             sleep 1

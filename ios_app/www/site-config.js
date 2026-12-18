@@ -228,12 +228,12 @@
       title: 'Direct CDN Clusters (Instant Play)',
       tone: 'blue',
       items: [
+        { id: 'vidzee', label: 'VidZee HD' },
         { id: 'ollyembed', label: 'OllyEmbed' },
         { id: 'vidbolt', label: 'Vidbolt' },
         { id: 'filmu', label: 'Filmu HD' },
         { id: 'embedwave', label: 'Embedwave' },
         { id: 'vidrift', label: 'Vidrift' },
-        { id: 'vidzee', label: 'VidZee HD' },
         { id: 'vidlove', label: 'VidLove' },
         { id: 'videm', label: 'Videm' },
         { id: 'cinesrc', label: 'Cinesrc' },
@@ -486,7 +486,7 @@
         case 'vidapi': return type === 'movie' ? `https://vaplayer.ru/embed/movie/${id}` : `https://vaplayer.ru/embed/tv/${id}/${s}/${e}`;
         case 'videasy': return type === 'movie' ? `https://player.videasy.net/movie/${id}` : `https://player.videasy.net/tv/${id}/${s}/${e}`;
         case 'vidphantom': return type === 'movie' ? `https://vidphantom.com/movie/${id}` : `https://vidphantom.com/tv/${id}/${s}/${e}`;
-        default: return type === 'movie' ? `https://ollyembed.pages.dev/movie/${id}` : `https://ollyembed.pages.dev/tv/${id}/${s}/${e}`;
+        default: return type === 'movie' ? `https://player.vidzee.wtf/embed/movie/${id}` : `https://player.vidzee.wtf/embed/tv/${id}/${s}/${e}`;
       }
     },
   };

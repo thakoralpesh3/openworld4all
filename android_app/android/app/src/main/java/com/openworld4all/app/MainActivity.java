@@ -49,6 +49,11 @@ public class MainActivity extends BridgeActivity {
         public String getAppPlatform() {
             return "smartphone";
         }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> finishAffinity());
+        }
     }
 
     private void applyDarkSystemBars() {
@@ -72,6 +77,7 @@ public class MainActivity extends BridgeActivity {
             WebSettings ws = wv.getSettings();
             ws.setMediaPlaybackRequiresUserGesture(false);
             ws.setDomStorageEnabled(true);
+            ws.setDatabaseEnabled(true);
             ws.setJavaScriptEnabled(true);
             ws.setSupportMultipleWindows(false);
             ws.setJavaScriptCanOpenWindowsAutomatically(false);

@@ -2,13 +2,23 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.3';
-  const APP_VERSION_CODE = 7;
+  const APP_VERSION = '1.2.4';
+  const APP_VERSION_CODE = 8;
+
+  // One-time default server migration to VidZee HD
+  if (!localStorage.getItem('ow4a_srv_migrated_vidzee')) {
+    const savedSrv = localStorage.getItem('ow4a_default_server');
+    if (!savedSrv || savedSrv === 'ollyembed') {
+      localStorage.setItem('ow4a_default_server', 'vidzee');
+    }
+    localStorage.setItem('ow4a_srv_migrated_vidzee', '1');
+  }
 
   const state = {
     activeTab: 'home',
     activeChip: 'all',
     homeScrollY: 0,
+    appBooted: false,
     heroItems: [],
     heroIndex: 0,
     heroTimer: null,
@@ -22,7 +32,7 @@
     isTheater: false,
     isFullscreen: false,
     detailsReqId: 0,
-    currentServer: localStorage.getItem('ow4a_default_server') || 'ollyembed',
+    currentServer: localStorage.getItem('ow4a_default_server') || 'vidzee',
     currentStreamUrl: '',
     currentPlaying: null,
     seasonEpisodes: [],
@@ -32,7 +42,7 @@
   };
 
   if (!cfg.servers.some((s) => s.id === state.currentServer)) {
-    state.currentServer = 'ollyembed';
+    state.currentServer = 'vidzee';
   }
 
   const qs = (id) => document.getElementById(id);
@@ -1398,6 +1408,10 @@
 
   // Remote / D-Pad / Hardware Back / Keyboard Navigation
   function handleBackNavigation() {
+    const ageGate = qs('age-gate-modal');
+    if (ageGate && !ageGate.classList.contains('hidden')) {
+      return 'EXIT';
+    }
     const wrapper = qs('player-wrapper');
     if (state.isFullscreen || (wrapper && wrapper.classList.contains('pseudo-fullscreen'))) {
       toggleFullScreen();
@@ -1456,8 +1470,10 @@
       }
 
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || tag === 'SELECT') return;
+      const ageGate = qs('age-gate-modal');
+      const ageOpen = ageGate && !ageGate.classList.contains('hidden');
       const modalOpen = !qs('settings-modal').classList.contains('hidden');
-      const scope = modalOpen ? qs('settings-modal') : (!qs('details-view').classList.contains('hidden') ? qs('details-view') : document);
+      const scope = ageOpen ? ageGate : (modalOpen ? qs('settings-modal') : (!qs('details-view').classList.contains('hidden') ? qs('details-view') : document));
       const focusables = Array.from(scope.querySelectorAll('.focusable')).filter((el) => el.offsetParent !== null);
       if (!focusables.length) return;
 
@@ -1493,6 +1509,45 @@
     });
   }
 
+  function startAppBoot() {
+    if (state.appBooted) return;
+    state.appBooted = true;
+    loadContinueWatching();
+    loadWatchlist();
+    loadCuratedRails();
+    startHeroRotation();
+    setTimeout(dismissPreloader, 1800);
+    setTimeout(() => checkForUpdates(false), 2000);
+  }
+
+  function syncAgeGateButton() {
+    const cb = qs('age-gate-checkbox');
+    const btn = qs('age-gate-enter-btn');
+    if (btn && cb) btn.disabled = !cb.checked;
+  }
+
+  function acceptAgeGate() {
+    const cb = qs('age-gate-checkbox');
+    if (!cb || !cb.checked) {
+      showToast('Please check the 18+ confirmation box to continue.');
+      return;
+    }
+    localStorage.setItem('ow4a_age_verified_18', '1');
+    const gate = qs('age-gate-modal');
+    if (gate) gate.classList.add('hidden');
+    startAppBoot();
+  }
+
+  function declineAgeGate() {
+    if (window.AndroidNative && typeof window.AndroidNative.exitApp === 'function') {
+      try {
+        window.AndroidNative.exitApp();
+        return;
+      } catch (e) {}
+    }
+    showToast('18+ age verification is required per government guidelines.');
+  }
+
   // Capacitor MainActivity bridges
   window.__capToggleFullscreen = toggleFullScreen;
   window.__capHandleBack = handleBackNavigation;
@@ -1500,6 +1555,8 @@
 
   window.App = {
     dismissPreloader,
+    acceptAgeGate,
+    declineAgeGate,
     switchHotstarTab,
     goHome,
     goBackUI,
@@ -1527,12 +1584,32 @@
     initSearch();
     setupRemoteAndKeyboard();
     renderSubsectionChips('home', 'all');
-    loadContinueWatching();
-    loadWatchlist();
-    loadCuratedRails();
-    startHeroRotation();
-    setTimeout(dismissPreloader, 1800);
-    setTimeout(() => checkForUpdates(false), 2000);
+
+    const cb = qs('age-gate-checkbox');
+    const checkRow = document.querySelector('.age-gate-check-row');
+    if (cb) {
+      cb.addEventListener('change', syncAgeGateButton);
+    }
+    if (checkRow && cb) {
+      checkRow.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          cb.checked = !cb.checked;
+          syncAgeGateButton();
+        }
+      });
+    }
+
+    if (localStorage.getItem('ow4a_age_verified_18') === '1') {
+      const gate = qs('age-gate-modal');
+      if (gate) gate.classList.add('hidden');
+      startAppBoot();
+    } else {
+      const gate = qs('age-gate-modal');
+      if (gate) gate.classList.remove('hidden');
+      syncAgeGateButton();
+      if (checkRow) checkRow.focus();
+    }
 
     window.addEventListener('scroll', () => {
       const btn = qs('scrollTopBtn');

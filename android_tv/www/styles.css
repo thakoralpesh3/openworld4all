@@ -90,6 +90,93 @@ input, textarea, select {
   opacity: 0;
 }
 
+/* 18+ Startup Age Verification Gate */
+.age-gate-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: radial-gradient(circle at top, rgba(255, 186, 222, 0.12), #050505 60%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.age-gate-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--card);
+  border: 1px solid rgba(255, 186, 222, 0.25);
+  border-radius: 22px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+}
+.age-gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.age-gate-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: rgba(220, 38, 38, 0.24);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 6px;
+}
+.age-gate-title {
+  font-size: 1.18rem;
+  font-weight: 900;
+  color: #fff;
+}
+.age-gate-title span { color: var(--brand-primary); }
+.age-gate-copy {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: #d1d5db;
+}
+.age-gate-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 54px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f3f4f6;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.age-gate-checkbox {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  accent-color: var(--brand-primary);
+  margin-top: 2px;
+  cursor: pointer;
+}
+.age-gate-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.age-gate-actions .btn-primary { flex: 1 1 210px; }
+.age-gate-actions .btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 /* Website Orbit & Glow Preloader */
 .preloader {
   position: fixed;
