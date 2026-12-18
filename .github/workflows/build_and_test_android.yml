@@ -76,8 +76,9 @@ jobs:
           cp android_app/android/app/build/outputs/apk/release/app-release.apk "out-apks/Openworld4All-smartphone.apk"
           cp android_tv/android/app/build/outputs/apk/release/app-release.apk "out-apks/Openworld4All-android-tv.apk"
           ls -lh out-apks/
-          keytool -printcert -jarfile "out-apks/Openworld4All-smartphone.apk" | grep -E "Owner:|SHA256:"
-          keytool -printcert -jarfile "out-apks/Openworld4All-android-tv.apk" | grep -E "Owner:|SHA256:"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "out-apks/Openworld4All-smartphone.apk"
+          "$APKSIGNER" verify --print-certs "out-apks/Openworld4All-android-tv.apk"
 
       - uses: actions/upload-artifact@v4
         with:
