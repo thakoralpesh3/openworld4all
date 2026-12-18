@@ -53,15 +53,16 @@ python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01b | 
 adb shell input swipe 540 1650 540 450 350
 sleep 2
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01c | tee test-reports/phone/screen_01c.txt
-# Test horizontal touch scroll on a shelf, then return cleanly to top
+# Test horizontal touch scroll on a shelf, then scroll cleanly back to top via Scroll-to-Top button
 adb shell input swipe 900 1200 180 1200 300
 sleep 1
-adb shell input tap 95 2256
+adb shell input tap 970 2061
 sleep 3
 
 # Open Hero Details Page ("Watch Now") -> verify VidZee HD default, 17 server clusters, metadata, trailers, cast & related
-adb shell input tap 210 1577
-sleep 6
+adb shell input tap 208 1613
+sleep 5
+adb get-state
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt
 adb shell input swipe 540 1900 540 500 400
 sleep 2
@@ -86,7 +87,7 @@ grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt
 # Open TV Shows tab via bottom nav -> Watch Now -> verify seasons, episodes & TV details scroll
 adb shell input tap 452 2256
 sleep 5
-adb shell input tap 210 1577
+adb shell input tap 208 1613
 sleep 6
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05 | tee test-reports/phone/screen_05.txt
 adb shell input swipe 540 1900 540 500 400
@@ -111,6 +112,7 @@ python3 mobile-agent-testers/scripts/android/crawl.py "$PWD/test-reports/phone/c
 adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/phone/logcat_errors.txt || true
 
 echo "=== Testing Android TV APK (com.openworld4all.tv) ==="
+timeout 30 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 adb install -r -g "apks/Openworld4All-android-tv.apk"
