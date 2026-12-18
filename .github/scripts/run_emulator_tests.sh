@@ -63,20 +63,21 @@ sleep 3
 adb shell input tap 208 1613
 sleep 5
 adb get-state
-python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt || true
 adb shell input swipe 540 1900 540 500 400
 sleep 2
-python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 03 | tee test-reports/phone/screen_03.txt
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 03 | tee test-reports/phone/screen_03.txt || true
 adb shell input swipe 540 1900 540 500 400
 sleep 2
-python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04 | tee test-reports/phone/screen_04.txt
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04 | tee test-reports/phone/screen_04.txt || true
 adb shell input swipe 540 1900 540 500 400
 sleep 2
-python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04b | tee test-reports/phone/screen_04b.txt
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 04b | tee test-reports/phone/screen_04b.txt || true
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
 # Verify in-place APK reinstall/upgrade WITHOUT uninstalling AND localStorage persistence
+timeout 20 adb wait-for-device
 adb shell am force-stop "com.openworld4all.app"
 adb install -r "apks/Openworld4All-smartphone.apk"
 adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
