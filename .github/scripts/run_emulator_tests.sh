@@ -60,18 +60,36 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.4.apk" ]; then
   if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v124.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
-    sleep 6
+    sleep 8
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v124_details | tee test-reports/phone/screen_00_prev_v124_details.txt || true
   fi
   adb shell am force-stop "com.openworld4all.app"
+  sleep 2
   echo "Installing v1.2.5 in-place over v1.2.4 (NO uninstall)..."
   adb install -r "apks/Openworld4All-smartphone.apk" || { echo "FAIL: v1.2.4 -> v1.2.5 in-place upgrade failed!"; exit 1; }
+  sleep 4
   adb logcat -c
-  adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
-  sleep 10
+  adb shell am start -W -n "com.openworld4all.app/.MainActivity"
+  sleep 12
+  echo "PID after upgrade: $(adb shell pidof com.openworld4all.app || echo NONE)"
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01d_upgrade | tee test-reports/phone/screen_01d_upgrade.txt
+  adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E ActivityManager:E > test-reports/phone/logcat_upgrade.txt || true
+  if [ -s test-reports/phone/logcat_upgrade.txt ]; then
+    echo "--- logcat_upgrade.txt ---"
+    cat test-reports/phone/logcat_upgrade.txt
+  fi
   if grep -q "Confirm 18+" test-reports/phone/screen_01d_upgrade.txt; then
     echo "FAIL: 18+ gate reappeared after v1.2.4 -> v1.2.5 upgrade (localStorage lost)!"
     exit 1
+  fi
+  if ! grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt; then
+    echo "--- Retrying launch once via monkey in case post-install raced ---"
+    adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
+    sleep 10
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01d_upgrade_retry | tee test-reports/phone/screen_01d_upgrade.txt
+    adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E > test-reports/phone/logcat_upgrade_retry.txt || true
+    cat test-reports/phone/logcat_upgrade_retry.txt || true
   fi
   grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt || { echo "FAIL: Continue Watching missing after v1.2.4 -> v1.2.5 upgrade!"; exit 1; }
   echo "PASS: v1.2.4 -> v1.2.5 in-place upgrade succeeded & preserved localStorage!"
