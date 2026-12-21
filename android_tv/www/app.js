@@ -2,16 +2,16 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.4';
-  const APP_VERSION_CODE = 8;
+  const APP_VERSION = '1.2.5';
+  const APP_VERSION_CODE = 9;
 
-  // One-time default server migration to VidZee HD
-  if (!localStorage.getItem('ow4a_srv_migrated_vidzee')) {
+  // One-time default server migration to Peachify (and replace removed servers)
+  if (!localStorage.getItem('ow4a_srv_migrated_peachify')) {
     const savedSrv = localStorage.getItem('ow4a_default_server');
-    if (!savedSrv || savedSrv === 'ollyembed') {
-      localStorage.setItem('ow4a_default_server', 'vidzee');
+    if (!savedSrv || ['ollyembed', 'vidzee', 'vidlove', 'videm', 'hd1', 'vidphantom'].includes(savedSrv)) {
+      localStorage.setItem('ow4a_default_server', 'peachify');
     }
-    localStorage.setItem('ow4a_srv_migrated_vidzee', '1');
+    localStorage.setItem('ow4a_srv_migrated_peachify', '1');
   }
 
   const state = {
@@ -32,7 +32,7 @@
     isTheater: false,
     isFullscreen: false,
     detailsReqId: 0,
-    currentServer: localStorage.getItem('ow4a_default_server') || 'vidzee',
+    currentServer: localStorage.getItem('ow4a_default_server') || 'peachify',
     currentStreamUrl: '',
     currentPlaying: null,
     seasonEpisodes: [],
@@ -42,7 +42,7 @@
   };
 
   if (!cfg.servers.some((s) => s.id === state.currentServer)) {
-    state.currentServer = 'vidzee';
+    state.currentServer = 'peachify';
   }
 
   const qs = (id) => document.getElementById(id);

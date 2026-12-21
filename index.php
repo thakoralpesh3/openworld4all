@@ -18,23 +18,20 @@
     <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
     <link rel="dns-prefetch" href="https://api.themoviedb.org">
     <link rel="dns-prefetch" href="https://image.tmdb.org">
+    <link rel="dns-prefetch" href="https://peachify.net">
     <link rel="dns-prefetch" href="https://ollyembed.pages.dev">
     <link rel="dns-prefetch" href="https://vidbolt.xyz">
     <link rel="dns-prefetch" href="https://embedwave.cc">
     <link rel="dns-prefetch" href="https://embed.filmu.in">
     <link rel="dns-prefetch" href="https://embed.vidrift.net">
     <link rel="dns-prefetch" href="https://player.vidzee.wtf">
-    <link rel="dns-prefetch" href="https://player.vidlove.cc">
-    <link rel="dns-prefetch" href="https://videm.xyz">
     <link rel="dns-prefetch" href="https://cinesrc.st">
     <link rel="dns-prefetch" href="https://primesrc.me">
-    <link rel="dns-prefetch" href="https://www.2embed.skin">
     <link rel="dns-prefetch" href="https://embedmaster.link">
     <link rel="dns-prefetch" href="https://vidfast.pro">
     <link rel="dns-prefetch" href="https://vidnest.fun">
     <link rel="dns-prefetch" href="https://vaplayer.ru">
     <link rel="dns-prefetch" href="https://player.videasy.net">
-    <link rel="dns-prefetch" href="https://vidphantom.com">
 
     <meta name="referrer" content="no-referrer-when-downgrade">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
@@ -1031,7 +1028,7 @@
 
         var currentPlaying = { tmdbId: null, season: 1, episode: 1, type: 'movie', imdbId: '', title: '', year: '' };
         var currentSeasonTotalEpisodes = 0; 
-        var currentServer = 'vidbolt';
+        var currentServer = 'peachify';
         var activeHotstarTab = 'home';
 
         var currentPage = 1;
@@ -1678,6 +1675,11 @@
         }
 
         function getStreamUrl(id, s, e, type) {
+            if (currentServer === 'peachify') {
+                return type === 'movie'
+                    ? "https://peachify.net/embed/movie/" + id
+                    : "https://peachify.net/embed/tv/" + id + "/" + s + "/" + e;
+            }
             if (currentServer === 'ollyembed') {
                 return type === 'movie'
                     ? "https://ollyembed.pages.dev/movie/" + id
@@ -1708,16 +1710,6 @@
                     ? "https://player.vidzee.wtf/embed/movie/" + id
                     : "https://player.vidzee.wtf/embed/tv/" + id + "/" + s + "/" + e;
             }
-            if (currentServer === 'vidlove') {
-                return type === 'movie'
-                    ? "https://player.vidlove.cc/embed/movie/" + id + "?autoplay=true&nextbutton=true&download=true&primarycolor=ff4d6d&secondarycolor=c49de8"
-                    : "https://player.vidlove.cc/embed/tv/" + id + "/" + s + "/" + e + "?autoplay=true&nextbutton=true&download=true&primarycolor=ff4d6d&secondarycolor=c49de8";
-            }
-            if (currentServer === 'videm') {
-                return type === 'movie'
-                    ? "https://videm.xyz/embed/movie/" + id
-                    : "https://videm.xyz/embed/tv/" + id + "/" + s + "/" + e;
-            }
             if (currentServer === 'cinesrc') {
                 return type === 'movie'
                     ? "https://cinesrc.st/embed/movie/" + id
@@ -1727,11 +1719,6 @@
                 return type === 'movie'
                     ? "https://primesrc.me/embed/movie?tmdb=" + id
                     : "https://primesrc.me/embed/tv?tmdb=" + id + "&season=" + s + "&episode=" + e;
-            }
-            if (currentServer === 'hd1') {
-                return type === 'movie'
-                    ? "https://www.2embed.skin/embed/" + id
-                    : "https://www.2embed.skin/embedtv/" + id + "&s=" + s + "&e=" + e;
             }
             if (currentServer === 'hd2') {
                 return type === 'movie'
@@ -1758,14 +1745,9 @@
                     ? "https://player.videasy.net/movie/" + id
                     : "https://player.videasy.net/tv/" + id + "/" + s + "/" + e;
             }
-            if (currentServer === 'vidphantom') {
-                return type === 'movie'
-                    ? "https://vidphantom.com/movie/" + id
-                    : "https://vidphantom.com/tv/" + id + "/" + s + "/" + e;
-            }
             return type === 'movie'
-                ? "https://vidbolt.xyz/movie/" + id + "?theme=e50914&autoPlay=true&audio=hindi"
-                : "https://vidbolt.xyz/tv/" + id + "/" + s + "/" + e + "?theme=e50914&autoPlay=true&audio=hindi";
+                ? "https://peachify.net/embed/movie/" + id
+                : "https://peachify.net/embed/tv/" + id + "/" + s + "/" + e;
         }
 
         function openDetails(id, type, pushHistory) {
@@ -1788,7 +1770,7 @@
             currentPlaying.year = '';
             currentPlaying.imdbId = '';
             
-            currentServer = 'vidbolt';
+            currentServer = 'peachify';
             
             var historyStore = getHistory();
             if (historyStore[id] && historyStore[id].type === 'tv') { 
@@ -1797,7 +1779,7 @@
             }
 
             if (playerDynamicCard) {
-                playerDynamicCard.innerHTML = `<div class="w-full aspect-video bg-[#0f0f12] rounded-2xl animate-pulse border border-white/5 flex items-center justify-center text-gray-500 text-sm">Loading Vidbolt Player...</div>`;
+                playerDynamicCard.innerHTML = `<div class="w-full aspect-video bg-[#0f0f12] rounded-2xl animate-pulse border border-white/5 flex items-center justify-center text-gray-500 text-sm">Loading Peachify Player...</div>`;
             }
 
             var path = type + '/' + id;
@@ -1836,28 +1818,25 @@
             if (backdrop && detailsBackdrop) detailsBackdrop.style.backgroundImage = "url('" + backdrop + "')";
 
             function generateServerButtons(mediaId, mediaType) {
-                var cdnServers = ['vidbolt', 'filmu', 'ollyembed', 'embedwave', 'vidrift', 'vidzee', 'vidlove', 'videm', 'cinesrc', 'primesrc'];
-                var hdServers = ['hd2', 'hd1', 'vidfast', 'vidnest'];
-                var alternativeServers = ['vidapi', 'videasy', 'vidphantom'];
+                var cdnServers = ['peachify', 'vidzee', 'vidbolt', 'filmu', 'ollyembed', 'embedwave', 'vidrift', 'cinesrc', 'primesrc'];
+                var hdServers = ['hd2', 'vidfast', 'vidnest'];
+                var alternativeServers = ['vidapi', 'videasy'];
 
                 var serverNames = {
+                    'peachify': 'Peachify',
                     'vidbolt': 'Vidbolt',
                     'filmu': 'Filmu HD',
                     'ollyembed': 'OllyEmbed',
                     'embedwave': 'Embedwave',
                     'vidrift': 'Vidrift',
                     'vidzee': 'VidZee HD',
-                    'vidlove': 'VidLove',
-                    'videm': 'Videm',
                     'cinesrc': 'Cinesrc',
                     'primesrc': 'Primesrc',
-                    'hd1': 'HD Node-1',
                     'hd2': 'HD Node-2',
                     'vidfast': 'VidFast',
                     'vidnest': 'VidNest',
                     'vidapi': 'VidApi',
-                    'videasy': 'VidEasy',
-                    'vidphantom': 'VidPhantom'
+                    'videasy': 'VidEasy'
                 };
 
                 var html = `<div class="flex flex-col gap-3.5 w-full">`;

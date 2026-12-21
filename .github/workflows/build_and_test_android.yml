@@ -104,6 +104,13 @@ jobs:
           name: android-apks
           path: apks
 
+      - name: Fetch previous v1.2.4 APK for in-place upgrade test
+        run: |
+          mkdir -p prev-apks
+          curl -fsSL -o prev-apks/Openworld4All-smartphone-v1.2.4.apk \
+            "https://github.com/thakoralpesh3/openworld4all/raw/5a6d1d9/Openworld4All-smartphone.apk"
+          ls -lh prev-apks/
+
       - name: Install Pillow for mobile-agent-testers
         run: python3 -m pip install -q pillow
 

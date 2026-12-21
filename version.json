@@ -1,9 +1,9 @@
 {
-  "version": "1.2.4",
-  "versionCode": 8,
+  "version": "1.2.5",
+  "versionCode": 9,
   "name": "Openworld4All",
   "sourceDomain": "openworld4all.gt.tc",
-  "releaseNotes": "18+ government compliance gate, VidZee HD default server, consistent APK signing & localStorage upgrade preservation",
+  "releaseNotes": "Peachify default server, removed dead mirrors (VidLove, Videm, HD Node-1, VidPhantom), 18+ startup gate & persistent v1.2.4->v1.2.5 upgrade",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
     "smartphone": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-smartphone.apk",
