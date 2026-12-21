@@ -15,6 +15,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
@@ -33,9 +34,12 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(intent);
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                Toast.makeText(MainActivity.this, "No external browser found to open link", Toast.LENGTH_LONG).show();
+            }
         });
     }
 

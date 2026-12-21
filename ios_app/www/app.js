@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.5';
-  const APP_VERSION_CODE = 9;
+  const APP_VERSION = '1.2.6';
+  const APP_VERSION_CODE = 10;
 
   // One-time default server migration to Peachify (and replace removed servers)
   if (!localStorage.getItem('ow4a_srv_migrated_peachify')) {
@@ -143,10 +143,24 @@
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  function getDefaultApkUrl(plat) {
+    if (plat === 'android-tv') return `https://github.com/${cfg.githubRepo}/raw/main/Openworld4All-android-tv.apk`;
+    if (plat === 'ios') return `https://github.com/${cfg.githubRepo}/raw/main/Openworld4All-ios.ipa`;
+    return `https://github.com/${cfg.githubRepo}/raw/main/Openworld4All-smartphone.apk`;
+  }
+
   function openUpdateDownload(e) {
     if (e) e.preventDefault();
-    const fallback = `https://github.com/${cfg.githubRepo}/raw/main/Openworld4All-smartphone.apk`;
-    openExternalUrl(state.updateDownloadUrl || fallback);
+    const url = state.updateDownloadUrl || getDefaultApkUrl(getUpdatePlatformKey());
+    showToast('Opening download in external browser...');
+    openExternalUrl(url);
+  }
+
+  function reloadPage() {
+    showToast('Reloading page...');
+    setTimeout(() => {
+      window.location.reload();
+    }, 120);
   }
 
   function getUpdatePlatformKey() {
@@ -1575,6 +1589,7 @@
     openInNewTab,
     checkForUpdates,
     openUpdateDownload,
+    reloadPage,
     dismissUpdateBanner: () => qs('update-banner').classList.add('hidden'),
     retryRail: (k, p) => loadRailSection(k, p),
   };

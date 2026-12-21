@@ -447,6 +447,12 @@ input, textarea, select {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .brand-svg { height: 28px; max-width: 148px; }
+  .header-actions { gap: 6px; }
+  .header-actions .btn-header-pill { padding: 0 10px; font-size: 0.72rem; }
 }
 .btn-header-pill {
   min-height: 48px;
