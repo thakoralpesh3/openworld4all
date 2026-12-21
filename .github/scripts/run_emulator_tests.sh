@@ -74,7 +74,8 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.4.apk" ]; then
   echo "PID after upgrade: $(adb shell pidof com.openworld4all.app || echo NONE)"
   adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01d_upgrade | tee test-reports/phone/screen_01d_upgrade.txt
-  adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E ActivityManager:E > test-reports/phone/logcat_upgrade.txt || true
+  adb logcat -d -b crash > test-reports/phone/logcat_upgrade_crash.txt || true
+  adb logcat -d | grep -iE "openworld4all|chromium|fatal|died|tombstone" | tail -n 80 > test-reports/phone/logcat_upgrade.txt || true
   if [ -s test-reports/phone/logcat_upgrade.txt ]; then
     echo "--- logcat_upgrade.txt ---"
     cat test-reports/phone/logcat_upgrade.txt
@@ -84,10 +85,15 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.4.apk" ]; then
     exit 1
   fi
   if ! grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt; then
-    echo "--- Retrying launch once via monkey in case post-install raced ---"
+    echo "--- Retrying launch/dump in case post-install raced or WebView was still loading ---"
     adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
-    sleep 10
-    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01d_upgrade_retry | tee test-reports/phone/screen_01d_upgrade.txt
+    for j in 1 2 3; do
+      sleep 8
+      python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone "01d_upgrade_retry_${j}" | tee test-reports/phone/screen_01d_upgrade.txt
+      if grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt; then
+        break
+      fi
+    done
     adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E > test-reports/phone/logcat_upgrade_retry.txt || true
     cat test-reports/phone/logcat_upgrade_retry.txt || true
   fi
