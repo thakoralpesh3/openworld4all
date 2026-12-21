@@ -21,7 +21,7 @@ tap_18_plus_gate() {
   local out_dir="$1"
   local pkg="$2"
   local screen_file="$out_dir/screen_00_age_gate.txt"
-  local i
+  local i attempt
   for i in 1 2 3 4 5 6; do
     sleep 5
     python3 mobile-agent-testers/scripts/android/screen.py "$out_dir" 00_age_gate > "$screen_file" || true
@@ -34,18 +34,35 @@ tap_18_plus_gate() {
   coords=$(python3 -c '
 import re, sys
 txt = open(sys.argv[1]).read()
-cb = re.search(r"18 years or older.*?centre=\((\d+),(\d+)\)", txt) or re.search(r"check.*?centre=\((\d+),(\d+)\)", txt, re.I)
+row = re.search(r"text \"I confirm I am 18 years or older.*?centre=\((\d+),(\d+)\)", txt)
+cb = re.search(r"button \"I confirm I am 18 years or older\".*?centre=\((\d+),(\d+)\)", txt) or re.search(r"18 years or older.*?centre=\((\d+),(\d+)\)", txt)
 btn = re.search(r"Confirm 18\+.*?centre=\((\d+),(\d+)\)", txt)
-if not cb or not btn:
+if not (row or cb) or not btn:
     sys.stderr.write("Missing 18+ gate controls for " + sys.argv[2] + "\n" + txt + "\n")
     sys.exit(1)
-print(cb.group(1), cb.group(2), btn.group(1), btn.group(2))
+rx, ry = (row.group(1), row.group(2)) if row else (cb.group(1), cb.group(2))
+cx, cy = (cb.group(1), cb.group(2)) if cb else (rx, ry)
+print(cx, cy, rx, ry, btn.group(1), btn.group(2))
 ' "$screen_file" "$pkg")
-  read -r CB_X CB_Y ENTER_X ENTER_Y <<< "$coords"
-  adb shell input tap "$CB_X" "$CB_Y"
-  sleep 1
-  adb shell input tap "$ENTER_X" "$ENTER_Y"
-  sleep 12
+  read -r CB_X CB_Y ROW_X ROW_Y ENTER_X ENTER_Y <<< "$coords"
+  for attempt in 1 2; do
+    if [ "$attempt" -eq 1 ]; then
+      adb shell input tap "$ROW_X" "$ROW_Y"
+    else
+      adb shell input tap "$CB_X" "$CB_Y"
+    fi
+    sleep 2
+    adb shell input tap "$ENTER_X" "$ENTER_Y"
+    sleep 12
+    python3 mobile-agent-testers/scripts/android/screen.py "$out_dir" "00_age_gate_after_${attempt}" > "$out_dir/screen_00_age_gate_after.txt" || true
+    if ! grep -q "Confirm 18+" "$out_dir/screen_00_age_gate_after.txt"; then
+      return 0
+    fi
+    echo "WARN: 18+ gate still visible after attempt $attempt on $pkg, retrying..."
+  done
+  echo "FAIL: Could not dismiss 18+ gate on $pkg!"
+  cat "$out_dir/screen_00_age_gate_after.txt"
+  return 1
 }
 
 echo "=== Real In-Place Upgrade Test: v1.2.4 -> v1.2.5 (com.openworld4all.app) ==="
