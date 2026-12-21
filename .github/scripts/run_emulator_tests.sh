@@ -147,14 +147,24 @@ fi
 
 # Open Hero Details Page ("Watch Now") -> verify Peachify default & removed servers gone
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01_top | tee test-reports/phone/screen_01_top.txt
-if WATCH_COORDS=$(find_coord test-reports/phone/screen_01_top.txt 'Watch Now'); then
-  read -r WX WY <<< "$WATCH_COORDS"
-  adb shell input tap "$WX" "$WY"
-else
-  adb shell input tap 208 1613
-fi
-sleep 6
-timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt || true
+for attempt in 1 2; do
+  if WATCH_COORDS=$(find_coord test-reports/phone/screen_01_top.txt 'Watch Now'); then
+    read -r WX WY <<< "$WATCH_COORDS"
+    adb shell input tap "$WX" "$WY"
+  else
+    adb shell input tap 208 1613
+  fi
+  sleep 6
+  timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt || true
+  if grep -q "Peachify" test-reports/phone/screen_02.txt; then
+    break
+  fi
+  if grep -q "Go Back" test-reports/phone/screen_02.txt; then
+    break
+  fi
+  echo "WARN: Details page not open after Watch Now attempt $attempt, retrying..."
+  cp test-reports/phone/screen_02.txt test-reports/phone/screen_01_top.txt
+done
 grep -q "Peachify" test-reports/phone/screen_02.txt || { echo "FAIL: Peachify button missing on details page!"; exit 1; }
 for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
   if grep -q "$REMOVED" test-reports/phone/screen_02.txt; then
