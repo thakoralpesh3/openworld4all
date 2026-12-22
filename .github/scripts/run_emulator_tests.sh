@@ -65,25 +65,25 @@ print(cx, cy, rx, ry, btn.group(1), btn.group(2))
   return 1
 }
 
-echo "=== Real In-Place Upgrade Test: v1.2.5 -> v1.2.6 (com.openworld4all.app) ==="
+echo "=== Real In-Place Upgrade Test: v1.2.6 -> v1.2.7 (com.openworld4all.app) ==="
 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-if [ -f "prev-apks/Openworld4All-smartphone-v1.2.5.apk" ]; then
-  adb install -r -g "prev-apks/Openworld4All-smartphone-v1.2.5.apk"
+if [ -f "prev-apks/Openworld4All-smartphone-v1.2.6.apk" ]; then
+  adb install -r -g "prev-apks/Openworld4All-smartphone-v1.2.6.apk"
   adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
   tap_18_plus_gate "test-reports/phone" "com.openworld4all.app"
-  python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v125 | tee test-reports/phone/screen_00_prev_v125.txt
-  if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v125.txt 'Watch Now'); then
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v126 | tee test-reports/phone/screen_00_prev_v126.txt
+  if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v126.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
     sleep 8
-    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v125_details | tee test-reports/phone/screen_00_prev_v125_details.txt || true
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v126_details | tee test-reports/phone/screen_00_prev_v126_details.txt || true
   fi
   adb shell am force-stop "com.openworld4all.app"
   sleep 2
-  echo "Installing v1.2.6 in-place over v1.2.5 (NO uninstall)..."
-  adb install -r "apks/Openworld4All-smartphone.apk" || { echo "FAIL: v1.2.5 -> v1.2.6 in-place upgrade failed!"; exit 1; }
+  echo "Installing v1.2.7 in-place over v1.2.6 (NO uninstall)..."
+  adb install -r "apks/Openworld4All-smartphone.apk" || { echo "FAIL: v1.2.6 -> v1.2.7 in-place upgrade failed!"; exit 1; }
   sleep 4
   adb logcat -c
   adb shell am start -W -n "com.openworld4all.app/.MainActivity"
@@ -98,7 +98,7 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.5.apk" ]; then
     cat test-reports/phone/logcat_upgrade.txt
   fi
   if grep -q "Confirm 18+" test-reports/phone/screen_01d_upgrade.txt; then
-    echo "FAIL: 18+ gate reappeared after v1.2.5 -> v1.2.6 upgrade (localStorage lost)!"
+    echo "FAIL: 18+ gate reappeared after v1.2.6 -> v1.2.7 upgrade (localStorage lost)!"
     exit 1
   fi
   if ! grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt; then
@@ -114,8 +114,8 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.5.apk" ]; then
     adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E > test-reports/phone/logcat_upgrade_retry.txt || true
     cat test-reports/phone/logcat_upgrade_retry.txt || true
   fi
-  grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt || { echo "FAIL: Continue Watching missing after v1.2.5 -> v1.2.6 upgrade!"; exit 1; }
-  echo "PASS: v1.2.5 -> v1.2.6 in-place upgrade succeeded & preserved localStorage!"
+  grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt || { echo "FAIL: Continue Watching missing after v1.2.6 -> v1.2.7 upgrade!"; exit 1; }
+  echo "PASS: v1.2.6 -> v1.2.7 in-place upgrade succeeded & preserved localStorage!"
 fi
 
 echo "=== Fresh Launch 18+ Gate Verification on Smartphone (pm clear) ==="
@@ -175,6 +175,7 @@ for attempt in 1 2; do
   cp test-reports/phone/screen_02.txt test-reports/phone/screen_01_top.txt
 done
 grep -q "Peachify" test-reports/phone/screen_02.txt || { echo "FAIL: Peachify button missing on details page!"; exit 1; }
+grep -q "Reload" test-reports/phone/screen_02.txt || { echo "FAIL: Reload Page button missing on details page!"; exit 1; }
 for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
   if grep -q "$REMOVED" test-reports/phone/screen_02.txt; then
     echo "FAIL: Removed server $REMOVED still present on details page!"
@@ -213,7 +214,7 @@ python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05b | 
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
-# Open Settings modal via bottom nav -> verify Peachify default & Check for Updates (v1.2.6)
+# Open Settings modal via bottom nav -> verify Peachify default, Reload Page & Check for Updates (v1.2.7)
 adb shell input tap 985 2256
 sleep 2
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt

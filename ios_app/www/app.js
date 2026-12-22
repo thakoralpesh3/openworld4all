@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.6';
-  const APP_VERSION_CODE = 10;
+  const APP_VERSION = '1.2.7';
+  const APP_VERSION_CODE = 11;
 
   // One-time default server migration to Peachify (and replace removed servers)
   if (!localStorage.getItem('ow4a_srv_migrated_peachify')) {
@@ -159,6 +159,12 @@
   function reloadPage() {
     showToast('Reloading page...');
     setTimeout(() => {
+      if (window.AndroidNative && typeof window.AndroidNative.reloadApp === 'function') {
+        try {
+          window.AndroidNative.reloadApp();
+          return;
+        } catch (e) {}
+      }
       window.location.reload();
     }, 120);
   }
@@ -253,10 +259,10 @@
         const txt = qs('update-banner-text');
         const link = qs('update-download-link');
         if (txt) txt.textContent = `Openworld4all v${latestVer} is available (installed: v${APP_VERSION})`;
-        if (link && downloadUrl) link.href = downloadUrl;
+        if (link && downloadUrl) link.dataset.downloadUrl = downloadUrl;
         if (banner) banner.classList.remove('hidden');
         if (dlBtn && downloadUrl) {
-          dlBtn.href = downloadUrl;
+          dlBtn.dataset.downloadUrl = downloadUrl;
           dlBtn.classList.remove('hidden');
         }
         showToast(`New update v${latestVer} available!`);

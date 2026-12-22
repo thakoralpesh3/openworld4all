@@ -1,9 +1,9 @@
 {
-  "version": "1.2.6",
-  "versionCode": 10,
+  "version": "1.2.7",
+  "versionCode": 11,
   "name": "Openworld4All",
   "sourceDomain": "openworld4all.gt.tc",
-  "releaseNotes": "External browser APK update download (phone & TV), header reload/refresh page button, Peachify default & 18+ startup gate",
+  "releaseNotes": "External-browser-only APK update download (button + WebView interceptor) & reload/refresh recovery on preloader, header, details, and settings",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
     "smartphone": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-smartphone.apk",

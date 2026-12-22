@@ -273,6 +273,12 @@ input, textarea, select {
   text-transform: uppercase;
   margin-top: 12px;
 }
+.preloader-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
 .preloader-skip {
   margin-top: 14px;
   min-height: 48px;

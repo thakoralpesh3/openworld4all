@@ -2,6 +2,8 @@ package com.openworld4all.tv;
 
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +14,7 @@ import android.view.WindowManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -20,6 +23,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.BridgeWebViewClient;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     private View customView;
@@ -27,16 +32,52 @@ public class MainActivity extends BridgeActivity {
     private FrameLayout fullscreenContainer;
     private int originalSystemUiVisibility;
 
+    private boolean isExternalDownloadUrl(String url) {
+        if (url == null) return false;
+        String lower = url.trim().toLowerCase();
+        return lower.endsWith(".apk")
+            || lower.contains(".apk?")
+            || lower.contains("github.com/thakoralpesh3/openworld4all/raw/")
+            || lower.contains("raw.githubusercontent.com/thakoralpesh3/openworld4all/");
+    }
+
     private void openExternalUrl(String url) {
         if (url == null) return;
         String trimmed = url.trim();
         if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return;
         runOnUiThread(() -> {
             try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
-                intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+                viewIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+                viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                PackageManager pm = getPackageManager();
+                Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
+                probe.addCategory(Intent.CATEGORY_BROWSABLE);
+                String myPkg = getPackageName();
+                String browserPkg = null;
+
+                ResolveInfo def = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY);
+                if (def != null && def.activityInfo != null && !myPkg.equals(def.activityInfo.packageName) && !"android".equals(def.activityInfo.packageName)) {
+                    browserPkg = def.activityInfo.packageName;
+                } else {
+                    List<ResolveInfo> browsers = pm.queryIntentActivities(probe, 0);
+                    for (ResolveInfo ri : browsers) {
+                        if (ri.activityInfo != null && !myPkg.equals(ri.activityInfo.packageName)) {
+                            browserPkg = ri.activityInfo.packageName;
+                            break;
+                        }
+                    }
+                }
+
+                if (browserPkg != null) {
+                    viewIntent.setPackage(browserPkg);
+                    startActivity(viewIntent);
+                } else {
+                    Intent chooser = Intent.createChooser(viewIntent, "Open in browser");
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(chooser);
+                }
             } catch (Exception e) {
                 Toast.makeText(MainActivity.this, "No external browser found to open link", Toast.LENGTH_LONG).show();
             }
@@ -47,6 +88,18 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void openExternal(String url) {
             openExternalUrl(url);
+        }
+
+        @JavascriptInterface
+        public void reloadApp() {
+            runOnUiThread(() -> {
+                WebView wv = getBridge().getWebView();
+                if (wv != null) {
+                    wv.stopLoading();
+                    wv.clearCache(false);
+                    wv.reload();
+                }
+            });
         }
 
         @JavascriptInterface
@@ -98,6 +151,17 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
                     openExternalUrl(url);
+                }
+            });
+            wv.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    String url = request != null && request.getUrl() != null ? request.getUrl().toString() : null;
+                    if (url != null && isExternalDownloadUrl(url)) {
+                        openExternalUrl(url);
+                        return true;
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
                 }
             });
 
