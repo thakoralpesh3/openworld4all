@@ -6,8 +6,8 @@
   "releaseNotes": "External-browser-only APK update download (button + WebView interceptor) & reload/refresh recovery on preloader, header, details, and settings",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
-    "smartphone": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-smartphone.apk",
-    "android-tv": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-android-tv.apk",
-    "ios": "https://github.com/thakoralpesh3/openworld4all/raw/main/Openworld4All-ios.ipa"
+    "smartphone": "https://raw.githubusercontent.com/thakoralpesh3/openworld4all/main/Openworld4All-smartphone.apk",
+    "android-tv": "https://raw.githubusercontent.com/thakoralpesh3/openworld4all/main/Openworld4All-android-tv.apk",
+    "ios": "https://raw.githubusercontent.com/thakoralpesh3/openworld4all/main/Openworld4All-ios.ipa"
   }
 }
