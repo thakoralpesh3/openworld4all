@@ -157,19 +157,26 @@ fi
 
 # Open Hero Details Page ("Watch Now") -> verify Peachify default & removed servers gone
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01_top | tee test-reports/phone/screen_01_top.txt
-for attempt in 1 2; do
-  if WATCH_COORDS=$(find_coord test-reports/phone/screen_01_top.txt 'Watch Now'); then
+for attempt in 1 2 3; do
+  if [ "$attempt" -le 2 ] && WATCH_COORDS=$(find_coord test-reports/phone/screen_01_top.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
+  elif [ "$attempt" -eq 3 ]; then
+    adb shell input swipe 540 1650 540 1050 300
+    sleep 2
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 01_card | tee test-reports/phone/screen_01_card.txt
+    if CARD_COORDS=$(find_coord test-reports/phone/screen_01_card.txt 'stars"'); then
+      read -r CX CY <<< "$CARD_COORDS"
+      adb shell input tap "$CX" "$CY"
+    else
+      adb shell input tap 208 1613
+    fi
   else
     adb shell input tap 208 1613
   fi
   sleep 6
   timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt || true
-  if grep -q "Peachify" test-reports/phone/screen_02.txt; then
-    break
-  fi
-  if grep -q "Go Back" test-reports/phone/screen_02.txt; then
+  if grep -q "Peachify" test-reports/phone/screen_02.txt || grep -q "Go Back" test-reports/phone/screen_02.txt; then
     break
   fi
   echo "WARN: Details page not open after Watch Now attempt $attempt, retrying..."
@@ -301,22 +308,30 @@ fi
 grep -q "Reload page" test-reports/tv/screen_01.txt || { echo "FAIL: TV Reload page button missing!"; exit 1; }
 
 # Open Details on TV -> verify Peachify default, Reload Page & removed servers absent
-if WATCH_COORDS=$(find_coord test-reports/tv/screen_01.txt 'Watch Now'); then
-  read -r WX WY <<< "$WATCH_COORDS"
-  adb shell input tap "$WX" "$WY"
+for attempt in 1 2 3; do
+  if [ "$attempt" -le 2 ] && WATCH_COORDS=$(find_coord test-reports/tv/screen_01.txt 'Watch Now'); then
+    read -r WX WY <<< "$WATCH_COORDS"
+    adb shell input tap "$WX" "$WY"
+  elif [ "$attempt" -eq 3 ] && CARD_COORDS=$(find_coord test-reports/tv/screen_01.txt 'stars"'); then
+    read -r CX CY <<< "$CARD_COORDS"
+    adb shell input tap "$CX" "$CY"
+  fi
   sleep 8
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details | tee test-reports/tv/screen_02_details.txt
-  grep -q "Peachify" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
-  grep -q "Reload" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
-  for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
-    if grep -q "$REMOVED" test-reports/tv/screen_02_details.txt; then
-      echo "FAIL: Removed server $REMOVED still present on TV details!"
-      exit 1
-    fi
-  done
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
-fi
+  if grep -q "Peachify" test-reports/tv/screen_02_details.txt || grep -q "Go Back" test-reports/tv/screen_02_details.txt; then
+    break
+  fi
+done
+grep -q "Peachify" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
+grep -q "Reload" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
+for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
+  if grep -q "$REMOVED" test-reports/tv/screen_02_details.txt; then
+    echo "FAIL: Removed server $REMOVED still present on TV details!"
+    exit 1
+  fi
+done
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 
 # Test D-Pad arrow navigation on Home, then open Settings and Check for Updates (v1.2.8)
 adb shell input keyevent KEYCODE_DPAD_RIGHT
