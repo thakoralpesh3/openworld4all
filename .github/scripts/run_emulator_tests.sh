@@ -45,13 +45,14 @@ cx, cy = (cb.group(1), cb.group(2)) if cb else (rx, ry)
 print(cx, cy, rx, ry, btn.group(1), btn.group(2))
 ' "$screen_file" "$pkg")
   read -r CB_X CB_Y ROW_X ROW_Y ENTER_X ENTER_Y <<< "$coords"
-  for attempt in 1 2; do
+  for attempt in 1 2 3; do
     if [ "$attempt" -eq 1 ]; then
       adb shell input tap "$ROW_X" "$ROW_Y"
-    else
+      sleep 2
+    elif [ "$attempt" -eq 3 ]; then
       adb shell input tap "$CB_X" "$CB_Y"
+      sleep 2
     fi
-    sleep 2
     adb shell input tap "$ENTER_X" "$ENTER_Y"
     sleep 12
     python3 mobile-agent-testers/scripts/android/screen.py "$out_dir" "00_age_gate_after_${attempt}" > "$out_dir/screen_00_age_gate_after.txt" || true
@@ -72,7 +73,7 @@ adb shell settings put system user_rotation 0
 if [ -f "prev-apks/Openworld4All-smartphone-v1.2.7.apk" ]; then
   adb install -r -g "prev-apks/Openworld4All-smartphone-v1.2.7.apk"
   adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
-  tap_18_plus_gate "test-reports/phone" "com.openworld4all.app"
+  tap_18_plus_gate "test-reports/phone" "com.openworld4all.app" || exit 1
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v127 | tee test-reports/phone/screen_00_prev_v127.txt
   if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v127.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
@@ -243,7 +244,7 @@ if [ -f "prev-apks/Openworld4All-android-tv-v1.2.7.apk" ]; then
   adb logcat -c
   adb shell monkey -p "com.openworld4all.tv" -c android.intent.category.LAUNCHER 1
   sleep 4
-  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv"
+  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv" || exit 1
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127 | tee test-reports/tv/screen_00_prev_v127.txt
   if WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
@@ -294,7 +295,7 @@ sleep 12
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 01 | tee test-reports/tv/screen_01.txt
 if grep -q "Confirm 18+" test-reports/tv/screen_01.txt; then
   echo "WARN: D-Pad did not dismiss TV 18+ gate, falling back to tap verification"
-  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv"
+  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv" || exit 1
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 01 | tee test-reports/tv/screen_01.txt
 fi
 grep -q "Reload page" test-reports/tv/screen_01.txt || { echo "FAIL: TV Reload page button missing!"; exit 1; }
