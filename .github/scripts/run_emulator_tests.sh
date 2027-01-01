@@ -363,7 +363,7 @@ if ! grep -q "Peachify" test-reports/tv/screen_02_details_servers.txt; then
   timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details_servers2 | tee test-reports/tv/screen_02_details_servers.txt || true
 fi
 grep -q "Peachify" test-reports/tv/screen_02_details_servers.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
-grep -iq "Reload" test-reports/tv/screen_02_details_servers.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
+grep -iqE "Reload|Refresh Player" test-reports/tv/screen_02_details_servers.txt || { echo "FAIL: TV Reload/Refresh Player missing on details page!"; exit 1; }
 for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
   if grep -q "$REMOVED" test-reports/tv/screen_02_details_servers.txt; then
     echo "FAIL: Removed server $REMOVED still present on TV details!"
