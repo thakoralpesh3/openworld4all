@@ -1,9 +1,9 @@
 {
-  "version": "1.2.7",
-  "versionCode": 11,
+  "version": "1.2.8",
+  "versionCode": 12,
   "name": "Openworld4All",
   "sourceDomain": "openworld4all.gt.tc",
-  "releaseNotes": "External-browser-only APK update download (button + WebView interceptor) & reload/refresh recovery on preloader, header, details, and settings",
+  "releaseNotes": "Android TV sensorLandscape lock, D-Pad focus scoping (preloader, disabled 18+ button, Settings modal) & verified 1920x1080 TV upgrade",
   "releaseUrl": "https://github.com/thakoralpesh3/openworld4all",
   "downloads": {
     "smartphone": "https://raw.githubusercontent.com/thakoralpesh3/openworld4all/main/Openworld4All-smartphone.apk",

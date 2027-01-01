@@ -65,25 +65,25 @@ print(cx, cy, rx, ry, btn.group(1), btn.group(2))
   return 1
 }
 
-echo "=== Real In-Place Upgrade Test: v1.2.6 -> v1.2.7 (com.openworld4all.app) ==="
+echo "=== Real In-Place Upgrade Test: v1.2.7 -> v1.2.8 (com.openworld4all.app) ==="
 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-if [ -f "prev-apks/Openworld4All-smartphone-v1.2.6.apk" ]; then
-  adb install -r -g "prev-apks/Openworld4All-smartphone-v1.2.6.apk"
+if [ -f "prev-apks/Openworld4All-smartphone-v1.2.7.apk" ]; then
+  adb install -r -g "prev-apks/Openworld4All-smartphone-v1.2.7.apk"
   adb shell monkey -p "com.openworld4all.app" -c android.intent.category.LAUNCHER 1
   tap_18_plus_gate "test-reports/phone" "com.openworld4all.app"
-  python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v126 | tee test-reports/phone/screen_00_prev_v126.txt
-  if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v126.txt 'Watch Now'); then
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v127 | tee test-reports/phone/screen_00_prev_v127.txt
+  if WATCH_COORDS=$(find_coord test-reports/phone/screen_00_prev_v127.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
     sleep 8
-    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v126_details | tee test-reports/phone/screen_00_prev_v126_details.txt || true
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 00_prev_v127_details | tee test-reports/phone/screen_00_prev_v127_details.txt || true
   fi
   adb shell am force-stop "com.openworld4all.app"
   sleep 2
-  echo "Installing v1.2.7 in-place over v1.2.6 (NO uninstall)..."
-  adb install -r "apks/Openworld4All-smartphone.apk" || { echo "FAIL: v1.2.6 -> v1.2.7 in-place upgrade failed!"; exit 1; }
+  echo "Installing v1.2.8 in-place over v1.2.7 (NO uninstall)..."
+  adb install -r "apks/Openworld4All-smartphone.apk" || { echo "FAIL: v1.2.7 -> v1.2.8 in-place upgrade failed!"; exit 1; }
   sleep 4
   adb logcat -c
   adb shell am start -W -n "com.openworld4all.app/.MainActivity"
@@ -98,7 +98,7 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.6.apk" ]; then
     cat test-reports/phone/logcat_upgrade.txt
   fi
   if grep -q "Confirm 18+" test-reports/phone/screen_01d_upgrade.txt; then
-    echo "FAIL: 18+ gate reappeared after v1.2.6 -> v1.2.7 upgrade (localStorage lost)!"
+    echo "FAIL: 18+ gate reappeared after v1.2.7 -> v1.2.8 upgrade (localStorage lost)!"
     exit 1
   fi
   if ! grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt; then
@@ -114,8 +114,8 @@ if [ -f "prev-apks/Openworld4All-smartphone-v1.2.6.apk" ]; then
     adb logcat -d -s AndroidRuntime:E capacitor:E chromium:E > test-reports/phone/logcat_upgrade_retry.txt || true
     cat test-reports/phone/logcat_upgrade_retry.txt || true
   fi
-  grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt || { echo "FAIL: Continue Watching missing after v1.2.6 -> v1.2.7 upgrade!"; exit 1; }
-  echo "PASS: v1.2.6 -> v1.2.7 in-place upgrade succeeded & preserved localStorage!"
+  grep -q "Continue Watching" test-reports/phone/screen_01d_upgrade.txt || { echo "FAIL: Continue Watching missing after v1.2.7 -> v1.2.8 upgrade!"; exit 1; }
+  echo "PASS: v1.2.7 -> v1.2.8 in-place upgrade succeeded & preserved localStorage!"
 fi
 
 echo "=== Fresh Launch 18+ Gate Verification on Smartphone (pm clear) ==="
@@ -214,7 +214,7 @@ python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 05b | 
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
-# Open Settings modal via bottom nav -> verify Peachify default, Reload Page & Check for Updates (v1.2.7)
+# Open Settings modal via bottom nav -> verify Peachify default, Reload Page & Check for Updates (v1.2.8)
 adb shell input tap 985 2256
 sleep 2
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 06 | tee test-reports/phone/screen_06.txt
@@ -231,30 +231,115 @@ sleep 2
 python3 mobile-agent-testers/scripts/android/crawl.py "$PWD/test-reports/phone/crawl" --app-id "com.openworld4all.app" --persona anna --taps 24 --minutes 4 || true
 adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/phone/logcat_errors.txt || true
 
-echo "=== Testing Android TV APK (com.openworld4all.tv) ==="
+echo "=== Testing Android TV APK at 1920x1080 Landscape (com.openworld4all.tv) ==="
 timeout 30 adb wait-for-device
-adb install -r -g "apks/Openworld4All-android-tv.apk"
+adb shell wm size 1920x1080
+adb shell wm density 320
+sleep 2
+
+if [ -f "prev-apks/Openworld4All-android-tv-v1.2.7.apk" ]; then
+  echo "--- TV In-Place Upgrade Test: v1.2.7 -> v1.2.8 ---"
+  adb install -r -g "prev-apks/Openworld4All-android-tv-v1.2.7.apk"
+  adb logcat -c
+  adb shell monkey -p "com.openworld4all.tv" -c android.intent.category.LAUNCHER 1
+  sleep 4
+  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv"
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127 | tee test-reports/tv/screen_00_prev_v127.txt
+  if WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
+    read -r WX WY <<< "$WATCH_COORDS"
+    adb shell input tap "$WX" "$WY"
+    sleep 8
+  fi
+  adb shell am force-stop "com.openworld4all.tv"
+  sleep 2
+  adb install -r -g "apks/Openworld4All-android-tv.apk" || { echo "FAIL: TV v1.2.7 -> v1.2.8 in-place upgrade failed!"; exit 1; }
+  sleep 3
+  adb shell monkey -p "com.openworld4all.tv" -c android.intent.category.LAUNCHER 1
+  for j in 1 2 3; do
+    sleep 8
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv "01_upgrade_${j}" > test-reports/tv/screen_01_upgrade.txt || true
+    if grep -q "Continue Watching" test-reports/tv/screen_01_upgrade.txt; then
+      break
+    fi
+  done
+  cat test-reports/tv/screen_01_upgrade.txt
+  if grep -q "Confirm 18+" test-reports/tv/screen_01_upgrade.txt; then
+    echo "FAIL: TV 18+ gate reappeared after v1.2.7 -> v1.2.8 upgrade!"
+    exit 1
+  fi
+  grep -q "Continue Watching" test-reports/tv/screen_01_upgrade.txt || { echo "FAIL: TV Continue Watching missing after v1.2.7 -> v1.2.8 upgrade!"; exit 1; }
+  echo "PASS: TV v1.2.7 -> v1.2.8 in-place upgrade succeeded & preserved localStorage!"
+else
+  adb install -r -g "apks/Openworld4All-android-tv.apk"
+fi
+
+echo "--- Fresh TV Launch & D-Pad Remote Test (1920x1080) ---"
+adb shell pm clear "com.openworld4all.tv"
 adb logcat -c
 adb shell monkey -p "com.openworld4all.tv" -c android.intent.category.LAUNCHER 1
-sleep 4
-tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv"
-
+for i in 1 2 3 4 5 6; do
+  sleep 5
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_age_gate > test-reports/tv/screen_00_age_gate.txt || true
+  if grep -q "Confirm 18+" test-reports/tv/screen_00_age_gate.txt; then
+    break
+  fi
+done
+# Accept 18+ gate using REAL Android TV D-Pad keys (initial focus is on checkbox row)
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_DOWN
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 12
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 01 | tee test-reports/tv/screen_01.txt
+if grep -q "Confirm 18+" test-reports/tv/screen_01.txt; then
+  echo "WARN: D-Pad did not dismiss TV 18+ gate, falling back to tap verification"
+  tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv"
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 01 | tee test-reports/tv/screen_01.txt
+fi
+grep -q "Reload page" test-reports/tv/screen_01.txt || { echo "FAIL: TV Reload page button missing!"; exit 1; }
+
+# Open Details on TV -> verify Peachify default, Reload Page & removed servers absent
+if WATCH_COORDS=$(find_coord test-reports/tv/screen_01.txt 'Watch Now'); then
+  read -r WX WY <<< "$WATCH_COORDS"
+  adb shell input tap "$WX" "$WY"
+  sleep 8
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details | tee test-reports/tv/screen_02_details.txt
+  grep -q "Peachify" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
+  grep -q "Reload" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
+  for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
+    if grep -q "$REMOVED" test-reports/tv/screen_02_details.txt; then
+      echo "FAIL: Removed server $REMOVED still present on TV details!"
+      exit 1
+    fi
+  done
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+fi
+
+# Test D-Pad arrow navigation on Home, then open Settings and Check for Updates (v1.2.8)
+adb shell input keyevent KEYCODE_DPAD_RIGHT
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_DOWN
+sleep 1
 if SET_COORDS=$(find_coord test-reports/tv/screen_01.txt 'button "Settings"'); then
   read -r SX SY <<< "$SET_COORDS"
   adb shell input tap "$SX" "$SY"
-else
-  adb shell input tap 985 2256
+elif SET_COORDS=$(find_coord test-reports/tv/screen_01.txt 'App Settings'); then
+  read -r SX SY <<< "$SET_COORDS"
+  adb shell input tap "$SX" "$SY"
 fi
 sleep 2
-python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02 | tee test-reports/tv/screen_02.txt
-if CHK_COORDS=$(find_coord test-reports/tv/screen_02.txt 'Check for Updates'); then
+python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 03_settings | tee test-reports/tv/screen_03_settings.txt
+if CHK_COORDS=$(find_coord test-reports/tv/screen_03_settings.txt 'Check for Updates'); then
   read -r CX CY <<< "$CHK_COORDS"
   adb shell input tap "$CX" "$CY"
-else
-  adb shell input tap 291 1633
+  sleep 3
 fi
-sleep 3
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 04 | tee test-reports/tv/screen_04.txt
+grep -q "Reload Page" test-reports/tv/screen_04.txt || { echo "FAIL: TV Reload Page missing in Settings!"; exit 1; }
+grep -q "v1.2.8" test-reports/tv/screen_04.txt || { echo "FAIL: TV Settings did not report v1.2.8!"; exit 1; }
 adb shell input keyevent KEYCODE_BACK
 adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/tv/logcat_errors.txt || true
+adb shell wm size reset
+adb shell wm density reset

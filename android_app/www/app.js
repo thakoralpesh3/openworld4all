@@ -2,8 +2,8 @@
   const cfg = window.SITE_CONFIG;
   if (!cfg) return;
 
-  const APP_VERSION = '1.2.7';
-  const APP_VERSION_CODE = 11;
+  const APP_VERSION = '1.2.8';
+  const APP_VERSION_CODE = 12;
 
   // One-time default server migration to Peachify (and replace removed servers)
   if (!localStorage.getItem('ow4a_srv_migrated_peachify')) {
@@ -19,6 +19,7 @@
     activeChip: 'all',
     homeScrollY: 0,
     appBooted: false,
+    prevFocus: null,
     heroItems: [],
     heroIndex: 0,
     heroTimer: null,
@@ -1410,8 +1411,19 @@
     const modal = qs('settings-modal');
     if (!modal) return;
     const willOpen = modal.classList.contains('hidden');
-    if (willOpen) populateSettings();
-    modal.classList.toggle('hidden');
+    if (willOpen) {
+      state.prevFocus = document.activeElement;
+      populateSettings();
+      modal.classList.remove('hidden');
+      const first = modal.querySelector('.focusable:not([disabled])');
+      if (first) first.focus();
+    } else {
+      modal.classList.add('hidden');
+      if (state.prevFocus && typeof state.prevFocus.focus === 'function') {
+        try { state.prevFocus.focus(); } catch (e) {}
+      }
+      state.prevFocus = null;
+    }
   }
 
   function saveAppSettings() {
@@ -1492,9 +1504,11 @@
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || tag === 'SELECT') return;
       const ageGate = qs('age-gate-modal');
       const ageOpen = ageGate && !ageGate.classList.contains('hidden');
+      const preloader = qs('app-preloader');
+      const preloaderOpen = preloader && !preloader.classList.contains('hidden');
       const modalOpen = !qs('settings-modal').classList.contains('hidden');
-      const scope = ageOpen ? ageGate : (modalOpen ? qs('settings-modal') : (!qs('details-view').classList.contains('hidden') ? qs('details-view') : document));
-      const focusables = Array.from(scope.querySelectorAll('.focusable')).filter((el) => el.offsetParent !== null);
+      const scope = ageOpen ? ageGate : (preloaderOpen ? preloader : (modalOpen ? qs('settings-modal') : (!qs('details-view').classList.contains('hidden') ? qs('details-view') : document)));
+      const focusables = Array.from(scope.querySelectorAll('.focusable')).filter((el) => el.offsetParent !== null && !el.disabled);
       if (!focusables.length) return;
 
       const cur = document.activeElement && focusables.includes(document.activeElement) ? document.activeElement : focusables[0];
