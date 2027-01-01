@@ -174,8 +174,17 @@ for attempt in 1 2 3; do
   else
     adb shell input tap 208 1613
   fi
-  sleep 6
+  sleep 8
+  adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
   timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02 | tee test-reports/phone/screen_02.txt || true
+  if grep -q "Peachify" test-reports/phone/screen_02.txt || grep -q "Go Back" test-reports/phone/screen_02.txt; then
+    break
+  fi
+  # Avoid double-tapping (208,1613) onto Cinesrc if Details is already open with stale UIAutomator XML
+  adb shell input swipe 540 1750 540 1200 350
+  sleep 2
+  adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
+  timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/phone 02_check | tee test-reports/phone/screen_02.txt || true
   if grep -q "Peachify" test-reports/phone/screen_02.txt || grep -q "Go Back" test-reports/phone/screen_02.txt; then
     break
   fi
@@ -328,25 +337,35 @@ if grep -q "Confirm 18+" test-reports/tv/screen_01.txt; then
 fi
 grep -q "Reload page" test-reports/tv/screen_01.txt || { echo "FAIL: TV Reload page button missing!"; exit 1; }
 
-# Open Details on TV -> verify Peachify default, Reload Page & removed servers absent
-for attempt in 1 2 3; do
-  if [ "$attempt" -le 2 ] && WATCH_COORDS=$(find_coord test-reports/tv/screen_01.txt 'Watch Now'); then
-    read -r WX WY <<< "$WATCH_COORDS"
-    adb shell input tap "$WX" "$WY"
-  elif [ "$attempt" -eq 3 ] && CARD_COORDS=$(find_coord test-reports/tv/screen_01.txt 'stars"'); then
-    read -r CX CY <<< "$CARD_COORDS"
-    adb shell input tap "$CX" "$CY"
-  fi
-  sleep 8
-  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details | tee test-reports/tv/screen_02_details.txt
-  if grep -q "Peachify" test-reports/tv/screen_02_details.txt || grep -q "Go Back" test-reports/tv/screen_02_details.txt; then
-    break
-  fi
-done
-grep -q "Peachify" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
-grep -q "Reload" test-reports/tv/screen_02_details.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
+# Open Details on TV -> capture player view, then scroll past 16:9 player to verify Peachify & removed servers
+if WATCH_COORDS=$(find_coord test-reports/tv/screen_01.txt 'Watch Now'); then
+  read -r WX WY <<< "$WATCH_COORDS"
+  adb shell input tap "$WX" "$WY"
+elif CARD_COORDS=$(find_coord test-reports/tv/screen_01.txt 'stars"'); then
+  read -r CX CY <<< "$CARD_COORDS"
+  adb shell input tap "$CX" "$CY"
+else
+  echo "FAIL: Could not find Watch Now or a media card on TV Home!"
+  exit 1
+fi
+sleep 8
+adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details | tee test-reports/tv/screen_02_details.txt || true
+# Scroll past the animating 16:9 TV player so Peachify server pills & details metadata are on screen
+adb shell input swipe 960 900 960 150 400
+sleep 2
+adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
+timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details_servers | tee test-reports/tv/screen_02_details_servers.txt || true
+if ! grep -q "Peachify" test-reports/tv/screen_02_details_servers.txt; then
+  adb shell input swipe 960 900 960 250 400
+  sleep 2
+  adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
+  timeout 35 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 02_details_servers2 | tee test-reports/tv/screen_02_details_servers.txt || true
+fi
+grep -q "Peachify" test-reports/tv/screen_02_details_servers.txt || { echo "FAIL: TV Peachify missing on details page!"; exit 1; }
+grep -iq "Reload" test-reports/tv/screen_02_details_servers.txt || { echo "FAIL: TV Reload Page missing on details page!"; exit 1; }
 for REMOVED in "VidLove" "Videm" "HD Node-1" "VidPhantom"; do
-  if grep -q "$REMOVED" test-reports/tv/screen_02_details.txt; then
+  if grep -q "$REMOVED" test-reports/tv/screen_02_details_servers.txt; then
     echo "FAIL: Removed server $REMOVED still present on TV details!"
     exit 1
   fi
@@ -373,8 +392,15 @@ if CHK_COORDS=$(find_coord test-reports/tv/screen_03_settings.txt 'Check for Upd
   adb shell input tap "$CX" "$CY"
   sleep 3
 fi
+adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
 python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 04 | tee test-reports/tv/screen_04.txt
-grep -q "Reload Page" test-reports/tv/screen_04.txt || { echo "FAIL: TV Reload Page missing in Settings!"; exit 1; }
+if ! grep -q "v1.2.8" test-reports/tv/screen_04.txt; then
+  adb shell input swipe 960 800 960 250 350
+  sleep 2
+  adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
+  python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 04_scrolled | tee test-reports/tv/screen_04.txt
+fi
+grep -q "Reload Page" test-reports/tv/screen_03_settings.txt || grep -q "Reload Page" test-reports/tv/screen_04.txt || { echo "FAIL: TV Reload Page missing in Settings!"; exit 1; }
 grep -q "v1.2.8" test-reports/tv/screen_04.txt || { echo "FAIL: TV Settings did not report v1.2.8!"; exit 1; }
 adb shell input keyevent KEYCODE_BACK
 adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/tv/logcat_errors.txt || true
