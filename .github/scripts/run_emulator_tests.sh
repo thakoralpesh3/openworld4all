@@ -253,15 +253,31 @@ if [ -f "prev-apks/Openworld4All-android-tv-v1.2.7.apk" ]; then
   sleep 4
   tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv" || exit 1
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127 | tee test-reports/tv/screen_00_prev_v127.txt
-  if ! WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
-    adb shell input swipe 960 850 960 350 300
+  if LATER_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Later'); then
+    read -r LX LY <<< "$LATER_COORDS"
+    adb shell input tap "$LX" "$LY"
     sleep 2
-    python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127_scrolled | tee test-reports/tv/screen_00_prev_v127.txt
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127_nolater | tee test-reports/tv/screen_00_prev_v127.txt
   fi
+  for s in 1 2; do
+    if find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now' > /dev/null; then
+      break
+    fi
+    adb shell input swipe 960 900 960 250 300
+    sleep 2
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv "00_prev_v127_scrolled_${s}" | tee test-reports/tv/screen_00_prev_v127.txt
+  done
   if WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
     sleep 8
+  elif CARD_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'stars"'); then
+    read -r CX CY <<< "$CARD_COORDS"
+    adb shell input tap "$CX" "$CY"
+    sleep 8
+  else
+    echo "FAIL: Could not find Watch Now or a media card on v1.2.7 TV before upgrade!"
+    exit 1
   fi
   adb shell am force-stop "com.openworld4all.tv"
   sleep 2
