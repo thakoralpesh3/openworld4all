@@ -253,6 +253,11 @@ if [ -f "prev-apks/Openworld4All-android-tv-v1.2.7.apk" ]; then
   sleep 4
   tap_18_plus_gate "test-reports/tv" "com.openworld4all.tv" || exit 1
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127 | tee test-reports/tv/screen_00_prev_v127.txt
+  if ! WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
+    adb shell input swipe 960 850 960 350 300
+    sleep 2
+    python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 00_prev_v127_scrolled | tee test-reports/tv/screen_00_prev_v127.txt
+  fi
   if WATCH_COORDS=$(find_coord test-reports/tv/screen_00_prev_v127.txt 'Watch Now'); then
     read -r WX WY <<< "$WATCH_COORDS"
     adb shell input tap "$WX" "$WY"
