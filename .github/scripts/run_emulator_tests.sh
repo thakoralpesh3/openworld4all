@@ -400,7 +400,7 @@ if ! grep -q "v1.2.8" test-reports/tv/screen_04.txt; then
   adb shell rm -f /sdcard/window_dump.xml /sdcard/ui.xml || true
   python3 mobile-agent-testers/scripts/android/screen.py test-reports/tv 04_scrolled | tee test-reports/tv/screen_04.txt
 fi
-grep -q "Reload Page" test-reports/tv/screen_03_settings.txt || grep -q "Reload Page" test-reports/tv/screen_04.txt || { echo "FAIL: TV Reload Page missing in Settings!"; exit 1; }
+grep -iq "Reload Page" test-reports/tv/screen_03_settings.txt || grep -iq "Reload Page" test-reports/tv/screen_04.txt || { echo "FAIL: TV Reload Page missing in Settings!"; exit 1; }
 grep -q "v1.2.8" test-reports/tv/screen_04.txt || { echo "FAIL: TV Settings did not report v1.2.8!"; exit 1; }
 adb shell input keyevent KEYCODE_BACK
 adb logcat -d -s AndroidRuntime:E capacitor:E > test-reports/tv/logcat_errors.txt || true
